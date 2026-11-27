@@ -18,6 +18,7 @@ import {M81314Pve} from './m81314_pve.js';
 import {M81330WorldBoss} from './m81330_worldboss_ui.js';
 import {isWorldBossScene} from './m81330_protocol.js';
 import {BOT_AI_OPTIONS,BOT_DIFFICULTY_OPTIONS,createRoomInvitationBanner} from './m81337_rooms_ui.js';
+import {ConnectionNotice} from './m81352_connection_notice.js';
 
 const mapName=pkMapName;
 const busyPhases=new Set(['web','auth','gate','sync','reconnecting']);
@@ -40,7 +41,7 @@ export class M8UI {
     this.modalShade=element('div',null,'m83-outside-shade');this.modalShade.hidden=true;
     this.content=element('div',null,'m8-content');this.header=element('header',null,'m8-header');
     this.footer=element('nav',null,'m8-footer');this.footer.setAttribute('aria-label','Menu sảnh');
-    this.status=element('div',null,'m8-status');this.status.setAttribute('role','status');
+    this.status=element('div',null,'m8-status');this.status.setAttribute('role','status');this.notice=new ConnectionNotice(this.status);
     this.error=element('div',null,'m8-error');this.error.setAttribute('role','alert');this.error.hidden=true;
     this.back=actionButton('Về sảnh',()=>this.navigate('lobby'),{className:'m8-back',testId:'m8-back'});
     this.stage.append(nativeMenuFilters(),this.worldBackground,this.underlay,this.content,this.header,this.footer,this.modalShade,this.back,this.status,this.error);
@@ -49,7 +50,7 @@ export class M8UI {
     this.resizeObserver=new ResizeObserver(()=>this.resize());this.resizeObserver.observe(host);this.resize();
     this.content.append(element('h1','BANG BANG','m8-boot-title'),note('Đang tải giao diện…','m8-boot-note'));
     this.ready=this.assets.load().then(()=>{this.loaded=true;this.buildChrome();this.navigate(this.state?.phase==='ready'?'lobby':'login');this.update(this.state);})
-      .catch(error=>{this.status.textContent=error.message;this.content.append(actionButton('Tải lại',()=>location.reload()));});
+      .catch(error=>{this.notice.show({kind:'error',text:error.message});this.content.append(actionButton('Tải lại',()=>location.reload()));});
     this.clock=setInterval(()=>this.updateCountdown(),200);
   }
   resize() {
@@ -254,8 +255,7 @@ export class M8UI {
     this.characterChrome.update(state.meta.character,nativeSeconds);
     for(const view of this.currencyViews)view.update(state.meta.character.currency?.[view.key]||0);
     if(this.mailboxButton){const unread=Number(state.mailbox?.unread)||0;setText(this.mailboxButton,unread?`Hòm thư (${unread>99?'99+':unread})`:'Hòm thư');this.mailboxButton.disabled=state.phase!=='ready'||!!state.play.busy;}
-    setText(this.status,state.phase==='ready'?(state.play.busy?'Đang chờ server…':''):(state.message||''));
-    this.status.hidden=!this.status.textContent;
+    this.notice.update(state);
     setText(this.error,state.play.error||'');this.error.hidden=!this.error.textContent;
     this.exit.disabled=busyPhases.has(state.phase);
     this.renderCurrent();
@@ -268,7 +268,8 @@ export class M8UI {
     if(this.underlayScreen==='room')this.updateRoom();
     if(this.screen==='login') {
       this.loginButton.disabled=busyPhases.has(s.phase);this.loginUser.disabled=this.loginButton.disabled;
-      this.loginPassword.disabled=this.loginButton.disabled;return;
+      this.loginPassword.disabled=this.loginButton.disabled;
+      setText(this.loginButton,this.loginButton.disabled?'Đang kết nối…':'Vào game');return;
     }
     if(this.screen==='lobby')this.updateLobby();
     if(this.screen==='hall')this.updateHall();

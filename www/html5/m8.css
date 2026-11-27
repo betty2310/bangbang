@@ -49,6 +49,16 @@ body :is(.m8-shell,.m81-settings,.m8-account) select option:disabled{background:
 .m8-back{position:absolute;right:20px;top:13px;z-index:30;height:30px;min-height:30px;padding:4px 12px}
 .m8-shell[data-screen=hall] .m8-back,.m8-shell[data-screen=inventory] .m8-back,.m8-shell[data-screen=shop] .m8-back,.m8-shell[data-screen=profile] .m8-back,.m8-shell[data-screen=guild] .m8-back{top:54px;right:30px}
 .m8-status{position:absolute;left:250px;right:250px;top:45px;z-index:50;text-align:center;background:#08213be8;border-radius:0 0 8px 8px;padding:7px 10px;pointer-events:none;font-size:13px}
+.m8-status[data-kind]{display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid #6cc8f4;border-top:0}
+.m8-status[hidden]{display:none}
+.m8-status[data-kind=loading]::before{content:'';flex:none;width:12px;height:12px;border:2px solid #9fdcff55;border-top-color:#d7f6ff;border-radius:50%;animation:m8-status-spin .8s linear infinite}
+.m8-status[data-kind=warning]{background:#5a3f08ee;border-color:#ffd36b;color:#fff3cf}
+.m8-status[data-kind=warning]::before{content:'';flex:none;width:8px;height:8px;border-radius:50%;background:#ffd36b;animation:m8-status-pulse 1s ease-in-out infinite}
+.m8-status[data-kind=error]{background:#742820ee;border-color:#f8ac8b;color:#fff2d8}
+.m8-status[data-kind=success]{background:#0f5a32ee;border-color:#7be3a6;color:#e6ffef}
+@keyframes m8-status-spin{to{transform:rotate(360deg)}}
+@keyframes m8-status-pulse{50%{opacity:.3}}
+@media (prefers-reduced-motion:reduce){.m8-status::before{animation:none!important}}
 .m8-error{position:absolute;bottom:52px;left:130px;right:130px;z-index:70;background:#742820ee;border:1px solid #f8ac8b;border-radius:6px;color:#fff2d8;padding:8px 15px;font-size:13px;text-align:center;white-space:pre-line;max-height:100px;overflow:auto}
 .m8-boot-title{position:absolute;top:200px;width:100%;text-align:center;font-size:48px!important;color:#d7f6ff;text-shadow:0 2px 5px #2375b9}
 .m8-boot-note{position:absolute;top:280px;width:100%;text-align:center}

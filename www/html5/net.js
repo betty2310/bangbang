@@ -363,7 +363,12 @@ export class LobbyConnection {
       if (generation !== this.generation) return false;
       await this.closeChannels();
       if (generation !== this.generation) return false;
-      this.phase('error', error.message);
+      this.lastConnectError = error;
+      // A failed automatic attempt is one step of recover(), which reports the
+      // final result. Showing 'error' here sent the UI to the login screen and
+      // back on every attempt while the server was briefly unreachable.
+      if (automatic) this.phase('reconnecting', 'Chưa kết nối lại được. Đang thử lại…');
+      else this.phase('error', error.message);
       return false;
     }
   }
@@ -389,7 +394,9 @@ export class LobbyConnection {
       if (this.generation !== nextGeneration) return;
       generation = nextGeneration;
       if (ok) return;
-      if (this.state.message.includes('Phiên web')) return;
+      if (this.lastConnectError?.message.includes('Phiên web')) {
+        this.phase('error', this.lastConnectError.message); return;
+      }
       if (attempt === 3 && performance.now() < lockDeadline) {
         this.phase('reconnecting', 'Đang chờ server đóng kết nối cũ…');
         await sleep(5000);
