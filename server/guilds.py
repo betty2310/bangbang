@@ -28,6 +28,7 @@ DONATION_SILVER_DAILY_POINTS = DONATION_SILVER_DAILY_COINS // 100 * 10
 DONATION_CASH_DAILY_POINTS = 10_000
 NATIVE_SIGNED_MAX = 0x7fffffff
 SLOTS = (1, 5, 6, 7, 8)
+ALL_SLOT_FLAGS = sum(1 << slot for slot in SLOTS)
 DEFERRED = {70, 671, 673, 674, 675, 676}
 REQUESTS = {68, 69, 71, 76, 77, 320, 321, 322, *range(651, 673), 778} | DEFERRED
 
@@ -65,7 +66,11 @@ def member(db, profile=None):
 
 
 def guild(db, ident):
-    return unpack_row(db.execute('SELECT * FROM guilds WHERE id=?', (ident,)).fetchone())
+    result = unpack_row(db.execute('SELECT * FROM guilds WHERE id=?', (ident,)).fetchone())
+    if result is not None:
+        # Offline build: research has no Guild level or fund lock.
+        result['research'] = max_levels()
+    return result
 
 
 def team(db, ident):
@@ -109,6 +114,11 @@ def account(db, profile=None):
     key = f'guild_account:{profile}'
     row = db.execute('SELECT value FROM settings WHERE name=?', (key,)).fetchone()
     result = json.loads(row[0]) if row else dict(learned={}, slots={}, flags=0, joined_day='', last_seen=0)
+    # Offline build: every Guild skill is learned at max level and every slot is open.
+    best = max_levels()
+    result['learned'] = dict(best)
+    result['flags'] |= ALL_SLOT_FLAGS
+    result['slots'] = {k: [group, best.get(str(group), level)] for k, (group, level) in result['slots'].items()}
     day = datetime.now().date().isoformat()
     if result.get('day') != day:
         result.update(day=day, silver_donation=0, cash_donation=0)
@@ -138,6 +148,13 @@ def tables(path):
 
 def config():
     return tables(str(storage.database_path()))
+
+
+def max_levels():
+    best = {}
+    for group, level in config()[0]:
+        best[str(group)] = max(level, best.get(str(group), 0))
+    return best
 
 
 def battle_build(db, profile=None):
