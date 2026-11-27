@@ -19,8 +19,6 @@ let hudInstanceId = 0;
 const timeText = seconds => !finite(seconds) ? '—:—'
   : `${Math.floor(Math.max(0, seconds) / 60)}:${String(Math.floor(Math.max(0, seconds) % 60)).padStart(2, '0')}`;
 const SLOT = Object.freeze({E: 1, Space: 2, P: 3, Q: 4, R: 10, B: 12, Commander: 13});
-// Current TankLib BattleTool.isOpenSurrender and BulkDataEnum.ROOM_TYPE.
-const SURRENDER_ROOM_TYPES = new Set([1, 2, 5, 6, 9, 12, 15, 16, 17, 18, 19]);
 // GameText CONTROL_TEXT79/354/287/BATTLE_KILL_30 translated by original vi_VN/game.mo.
 const RELIVE_TEXT = Object.freeze({countdown: 'Còn @num1@ s hồi sinh', lives: 'Còn @num1@ mạng',
   vip: 'VIP có thể rút ngắn thời gian đợi hồi sinh', killed: 'Bạn bị @text1@ đánh bại'});
@@ -95,11 +93,6 @@ export function nativeCooldownText(milliseconds) {
 export function nativeRosterCooldownText(milliseconds) {
   if (!finite(milliseconds) || milliseconds <= 0 || milliseconds >= 99000) return '';
   return String(Math.round(milliseconds / 1000));
-}
-
-/** Called only inside BATTLE. Following an ally after death is not native isLook. */
-export function nativeBattleExitVisible(state) {
-  return !!state?.isLook || !SURRENDER_ROOM_TYPES.has(Number(state?.roomType));
 }
 
 /** BuffProxy uses the received vector, then filters icons and takes eight cells. */
@@ -635,7 +628,6 @@ export class RoboHud {
     this.bindImage(this.settingsImage, 'system_set');
     text(this.ping, finite(pingMs) ? `${Math.round(pingMs)}ms` : '');
     this.exit.disabled = !this.onExit || !connected; this.exit.title = this.onExit ? 'Rời trận' : 'Rời trận chưa khả dụng';
-    this.exit.hidden = !nativeBattleExitVisible(state);
     this.settings.disabled = !(this.onSettings || this.onSound || this.onFullscreen);
     this.soundButton.disabled = !this.onSound; this.fullscreenButton.disabled = !this.onFullscreen;
     if (typeof options.soundEnabled === 'boolean') text(this.soundButton, options.soundEnabled ? 'Tắt âm thanh' : 'Bật âm thanh');
