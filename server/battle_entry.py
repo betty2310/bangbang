@@ -126,8 +126,14 @@ def self_snapshot_packets(state: dict, actor=None) -> list[tuple[int, bytes]]:
     return packets
 
 
-def entry_packets(state: dict, arena=None, viewer=None) -> list[tuple[int, bytes]]:
-    """Build the complete snapshot before sending the transition notification."""
+def entry_packets(state: dict, arena=None, viewer=None, *, wall_seconds=None) -> list[tuple[int, bytes]]:
+    """Build the complete snapshot before sending the transition notification.
+
+    S1586 carries the real UTC second. The shared battle worker passes the
+    value it read, so a journal replay sends the same bytes.
+    """
+    if wall_seconds is None:
+        wall_seconds = int(time.time())
     room = state["room"]
     player=viewer or (arena.player if arena is not None else None)
     if room['map_id'] in PVE_MAPS or room['map_id']==40002:
@@ -147,7 +153,7 @@ def entry_packets(state: dict, arena=None, viewer=None) -> list[tuple[int, bytes
         # static objects, including on reconnect; PvP camp-score S1710 is not
         # part of a solo PvE entry and must not leak from score_packets.
         ready=[packet for packet in score_packets(arena) if packet[0]==1561]
-        return [(1586,struct.pack('<IB',int(time.time())-elapsed,0))]+self_snapshot_packets(state,player)+[(1551,struct.pack('<H',0))]+static_packets(arena)+ready+locks
+        return [(1586,struct.pack('<IB',wall_seconds-elapsed,0))]+self_snapshot_packets(state,player)+[(1551,struct.pack('<H',0))]+static_packets(arena)+ready+locks
     if room['map_id'] in (1,4,7,9,10,12,14,17,18,19,20,21,30,40,34,35,36,37,50,70,169,170):
         if arena is None:raise ValueError('PK entry requires its authoritative arena')
         from pk_rules import static_packets,score_packets
@@ -170,7 +176,7 @@ def entry_packets(state: dict, arena=None, viewer=None) -> list[tuple[int, bytes
             for actor,*ids in arena.pk.get('intro_buffs',[]):
                 for template,ident in zip((50353,336302,4083),ids):
                     locks.append((1558,struct.pack('<IIIBII',actor,template,ident,1,actor,remaining)))
-        return [(1586,struct.pack('<IB',int(time.time())-elapsed,0))]+self_snapshot_packets(state,player)+[(1551,struct.pack('<H',len(others))+b''.join(others))]+static_packets(arena)+(score_packets(arena)+flags if room['map_id'] in (30,40) else flags+score_packets(arena))+locks
+        return [(1586,struct.pack('<IB',wall_seconds-elapsed,0))]+self_snapshot_packets(state,player)+[(1551,struct.pack('<H',len(others))+b''.join(others))]+static_packets(arena)+(score_packets(arena)+flags if room['map_id'] in (30,40) else flags+score_packets(arena))+locks
     if room["map_id"] != 101:
         raise ValueError(f"Battle snapshot only verified for local map 101, got {room['map_id']}")
 
@@ -201,7 +207,7 @@ def entry_packets(state: dict, arena=None, viewer=None) -> list[tuple[int, bytes
     return [
         # GateManager handles 1586 synchronously, creating the battle view and
         # registering its snapshot listeners before the next packet is decoded.
-        (1586, struct.pack("<IB", int(time.time()), 0)),
+        (1586, struct.pack("<IB", wall_seconds, 0)),
         *self_packets,
         (1551, struct.pack("<H", len(others)) + b"".join(others)),
     ]

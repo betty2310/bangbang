@@ -1,27 +1,41 @@
 """One authoritative native arena per shared room (M37).
 
 GATE threads own their sockets. This worker owns every shared arena and its
-SQLite connection; commands are serialized, snapshots commit before fanout,
-and native actor IDs stay stable for every recipient. No socket or SQLite
-connection crosses a thread boundary. A disconnected last player pauses the
-room's clock; reconnect attaches to the same arena rather than cloning it.
+SQLite connection; commands are serialized, results and room changes commit
+before fanout, and native actor IDs stay stable for every recipient. No game
+socket or SQLite connection crosses a thread boundary. A disconnected last
+player pauses the room's clock; reconnect attaches to the same arena rather
+than cloning it.
 """
 from collections import deque, OrderedDict
+from contextlib import nullcontext
 from copy import deepcopy
 from dataclasses import dataclass, field
 import json
 import logging
 import math
+import os
 import queue
+import random
+import secrets
+import socket
 import struct
 import threading
 import time
 import uuid
 
+import battle_journal
 import storage
 
 log = logging.getLogger(__name__)
 TICK_SECONDS = .02
+# A restart closes every unfinished shared room (_recover), so no code reads a
+# room's arena snapshot back. Saving it on every tick cost more CPU than the
+# simulation itself. Entry, exit and settlement still commit at once.
+# BB_SHARED_CHECKPOINT_SECONDS=0 restores one snapshot per tick.
+CHECKPOINT_SECONDS = float(os.environ.get('BB_SHARED_CHECKPOINT_SECONDS', '1'))
+LATE_TICK_SECONDS = .025
+METRIC_TICKS = 3000  # One minute of ticks.
 LOADING_TIMEOUT = 20.0
 DISCONNECT_GRACE = 120.0
 QUEUE_BYTES = 4 * 1024 * 1024
@@ -108,6 +122,23 @@ class Mailbox:
     native: deque = field(default_factory=deque)
     byte_count: int = 0
     resync: bool = False
+    # The worker writes one byte when packets are ready. The GATE thread waits
+    # on the other end together with its client socket, so it does not find
+    # the packets only when its socket timeout ends. Both ends close when the
+    # room and the GATE drop them; closing one under a waiting thread is unsafe.
+    wake_send: socket.socket = None
+    wake_recv: socket.socket = None
+
+    def __post_init__(self):
+        self.wake_recv, self.wake_send = socket.socketpair()
+        self.wake_recv.setblocking(False)
+        self.wake_send.setblocking(False)
+
+    def wake(self):
+        try:
+            self.wake_send.send(b'\0')
+        except OSError:
+            pass  # Buffer full: a wake-up is already pending.
 
 
 @dataclass
@@ -136,6 +167,7 @@ class Match:
     inputs: deque = field(default_factory=deque)
     world_json: dict = field(default_factory=dict)
     clock_remainder: float = 0.0
+    saved_at: float = 0.0
 
     @property
     def queue_bytes(self):
@@ -149,7 +181,7 @@ class Match:
 
 
 class BattleService:
-    def __init__(self):
+    def __init__(self, journal=None):
         self.matches = {}
         self.membership = {}
         self._commands = queue.Queue(maxsize=2048)
@@ -162,6 +194,10 @@ class BattleService:
         self._mail_lock = threading.Lock()
         self._mailboxes = {}
         self._statuses = {}
+        self._journal = battle_journal.from_environment() if journal is None else journal
+        self._metric_lock = threading.Lock()
+        self._metrics = deque(maxlen=METRIC_TICKS)
+        self._last_step = None
 
     def _ensure(self):
         with self._guard:
@@ -217,37 +253,7 @@ class BattleService:
                                 break
                     now = time.monotonic()
                     if now >= next_tick:
-                        dirty=[]
-                        for match in tuple(self.matches.values()):
-                            try:
-                                if self._tick(match,now):dirty.append(match)
-                            except Exception as exc:
-                                if not match.error:
-                                    log.exception('Shared room %s checkpoint/tick failed',match.room_id)
-                                match.error = str(exc)
-                                self._publish_status(match)
-                        if dirty:
-                            try:
-                                self._persist_many(dirty)
-                                for match in dirty:self._publish_committed(match)
-                            except Exception:
-                                # One room's bad snapshot must not freeze every
-                                # shared room: retry each alone (the batch was
-                                # rolled back) and mark only the ones that fail.
-                                for match in dirty:
-                                    try:
-                                        self._persist_many([match])
-                                        self._publish_committed(match)
-                                    except Exception as exc:
-                                        if not match.error:log.exception('Shared room %s checkpoint failed',match.room_id)
-                                        match.error=str(exc)
-                                        self._publish_status(match)
-                        for match in tuple(self.matches.values()):
-                            if not match.error and not match.dirty:
-                                try:self._flush_resyncs(match)
-                                except Exception as exc:
-                                    log.exception('Shared room %s resnapshot failed',match.room_id)
-                                    match.error=str(exc);self._publish_status(match)
+                        self._step(now)
                         # Fixed cadence includes computation time. Do not add
                         # another full20ms after already spending it on rooms.
                         next_tick=max(next_tick+TICK_SECONDS,time.monotonic())
@@ -265,10 +271,120 @@ class BattleService:
                 if result is not None:result.append((False,RuntimeError('Dịch vụ phòng đã dừng.')))
                 if done is not None:done.set()
 
+    def _step(self,now):
+        """Advance every room once, save the rooms that are due, then fan out."""
+        ticks=sum(match.ticks for match in self.matches.values())
+        dirty=[]
+        for match in tuple(self.matches.values()):
+            try:
+                with self._journaled(match.room_id,'tick',now=now):
+                    if self._tick(match,now):dirty.append(match)
+            except Exception as exc:
+                if not match.error:
+                    log.exception('Shared room %s checkpoint/tick failed',match.room_id)
+                match.error = str(exc)
+                self._publish_status(match)
+        due=[match for match in dirty if self._checkpoint_due(match,now)]
+        save_started=time.monotonic()
+        if due:
+            try:
+                self._persist_many(due,now)
+            except Exception:
+                # One room's bad snapshot must not freeze every
+                # shared room: retry each alone (the batch was
+                # rolled back) and mark only the ones that fail.
+                for match in due:
+                    try:
+                        self._persist_many([match],now)
+                    except Exception as exc:
+                        if not match.error:log.exception('Shared room %s checkpoint failed',match.room_id)
+                        match.error=str(exc)
+                        self._publish_status(match)
+        save_seconds=time.monotonic()-save_started if due else 0.0
+        due_rooms={match.room_id for match in due}
+        for match in dirty:
+            if match.room_id in due_rooms:
+                if match.dirty:continue  # Its save failed. Keep the packets for the retry.
+            else:
+                # Not saved on this tick: the packets go out now, the snapshot later.
+                match.dirty=False
+                self._publish_status(match)
+            self._publish_committed(match)
+        for match in tuple(self.matches.values()):
+            if not match.error and not match.dirty:
+                try:self._flush_resyncs(match)
+                except Exception as exc:
+                    log.exception('Shared room %s resnapshot failed',match.room_id)
+                    match.error=str(exc);self._publish_status(match)
+        if sum(match.ticks for match in self.matches.values())!=ticks:
+            interval=now-self._last_step if self._last_step is not None else None
+            self._last_step=now
+            with self._metric_lock:
+                self._metrics.append((time.time(),interval,time.monotonic()-now,save_seconds))
+        else:
+            self._last_step=None  # No battle advanced; the next interval is not a tick interval.
+
+    def _checkpoint_due(self,match,now):
+        return (CHECKPOINT_SECONDS<=0 or match.phase!='battle' or match.arena.pk['finished']
+                or bool(match.error) or now-match.saved_at>=CHECKPOINT_SECONDS)
+
+    def metrics(self):
+        """Tick timing of the last minute of running battles, for /health."""
+        with self._metric_lock:samples=list(self._metrics)
+        def spread(values,scale=1000):
+            values=sorted(values)
+            if not values:return None
+            pick=lambda q:round(values[min(len(values)-1,int(q*len(values)))]*scale,2)
+            return dict(p50=pick(.5),p99=pick(.99),max=round(values[-1]*scale,2))
+        intervals=[interval for _,interval,_,_ in samples if interval is not None]
+        return dict(tick_seconds=TICK_SECONDS,checkpoint_seconds=CHECKPOINT_SECONDS,rooms=len(self.matches),
+                    ticks=len(samples),
+                    seconds_since_tick=round(time.time()-samples[-1][0],1) if samples else None,
+                    interval_ms=spread(intervals),work_ms=spread([work for _,_,work,_ in samples]),
+                    checkpoint_ms=spread([save for _,_,_,save in samples if save]),
+                    late_percent=round(100*sum(v>LATE_TICK_SECONDS for v in intervals)/len(intervals),2)
+                    if intervals else None)
+
+    def _monotonic(self):
+        value=time.monotonic()
+        return self._journal.reading(value) if self._journal else value
+
+    def _wall_ms(self,room_id=None):
+        """UTC milliseconds. room_id names the journal for a read outside an event."""
+        value=time.time_ns()//1000000
+        return self._journal.reading(value,room_id) if self._journal else value
+
+    def _reading(self,value):
+        return self._journal.reading(value) if self._journal else value
+
+    def _journaled(self,room_id,kind,**fields):
+        if self._journal is None or room_id is None:return nullcontext()
+        return self._journal.scope(room_id,kind,**fields)
+
+    def _journal_output(self,room_id,kind,value):
+        if self._journal is not None:
+            self._journal.output(room_id,kind,battle_journal.digest(value))
+
+    def _journal_command(self,operation,args):
+        """(room, journal event) for a command that changes a room."""
+        if self._journal is None or operation not in battle_journal.DRIVERS:return None,nullcontext()
+        room_id=args[0] if operation in ('start','abort_start') else self.membership.get(args[0])
+        try:
+            # The navigation seed is derived from the map; replay builds it again.
+            packed=battle_journal.pack(list(args[:4] if operation=='start' else args))
+        except TypeError:
+            # A journal is diagnostics. It must never stop a room.
+            log.warning('Shared room %s: %s is not journaled',room_id,operation,exc_info=True)
+            return None,nullcontext()
+        return room_id,self._journaled(room_id,operation,args=packed)
+
     def _execute(self,command):
         operation,args,done,result=command
         try:
-            value=getattr(self,'_'+operation)(*args)
+            room_id,event=self._journal_command(operation,args)
+            with event:
+                value=getattr(self,'_'+operation)(*args)
+                if room_id is not None and value is not None:self._journal_output(room_id,'ret',value)
             if result is not None:result.append((True,value))
         except Exception as exc:
             if result is not None:result.append((False,exc))
@@ -397,8 +513,8 @@ class BattleService:
                 bot.setdefault('rank_owner_id',owner)
         if not all(1<=count<=5 for count in camps.values()):
             raise ValueError('Mỗi phe phải có từ 1 đến 5 người/bot.')
-        match_uuid=uuid.uuid4().hex
-        now_ms=time.time_ns()//1000000
+        match_uuid=self._reading(uuid.uuid4().hex)
+        now_ms=self._wall_ms()
         scene_id=int(config.get('scene_id',room_id))
         battle=dict(scene_id=scene_id,room_id=room_id,map_id=room['map_id'],loaded=0,
                     entered=False,shared=True,match_uuid=match_uuid,match_started_at=now_ms//1000)
@@ -422,12 +538,15 @@ class BattleService:
         canonical['bots']=bots
         canonical['multiplayer_players']=[dict(object_id=objects[ident],camp=state['room']['camp'],state=state)
                                           for ident,state in states.items()]
-        match=Match(room_id,canonical,states,objects,now_ms)
+        created=self._monotonic()
+        match=Match(room_id,canonical,states,objects,now_ms,created=created,last_real=created)
         match.connected=set(states)
         match.mailboxes={ident:Mailbox() for ident in states}
         match.loaded={ident:0 for ident in states}
         with storage.for_profile(owner):
-            match.arena=BattleArena(canonical,clock=match.clock,bot_attacks=True)
+            # An explicit seed makes the room replayable from its journal.
+            seed=self._reading(secrets.token_hex(16))
+            match.arena=BattleArena(canonical,clock=match.clock,rng=random.Random(int(seed,16)),bot_attacks=True)
         install_navigation(match.arena,navigation_seed)
         self._persist(match)
         self.matches[room_id]=match
@@ -506,7 +625,7 @@ class BattleService:
         if match is None:
             return None
         if profile not in match.connected:
-            self._advance_clock(match,time.monotonic())
+            self._advance_clock(match,self._monotonic())
             match.connected.add(profile)
         match.disconnected_at.pop(profile,None)
         snapshot=self._snapshot_state(profile)
@@ -533,7 +652,7 @@ class BattleService:
         if match is None:raise ValueError('Phòng chơi không còn tồn tại.')
         if profile in match.initialized:return []
         was_active=match.active()
-        self._advance_clock(match,time.monotonic())
+        self._advance_clock(match,self._monotonic())
         if match.phase=='battle' and not was_active:self._rebase_clock(match)
         match.connected.add(profile);match.entered.add(profile)
         match.disconnected_at.pop(profile,None)
@@ -556,11 +675,12 @@ class BattleService:
         match.initialized.add(profile)
         rates=[(1709,struct.pack('<III',ident,15,match.loaded[ident])) for ident in match.states]
         rates += [(1709,struct.pack('<III',bot['acct_id'],10,100)) for bot in match.state['bots']]
-        return rates+entry_packets(match.states[profile],match.arena,actor)+resume_packets(match.arena,actor)
+        return (rates+entry_packets(match.states[profile],match.arena,actor,wall_seconds=self._wall_ms()//1000)
+                +resume_packets(match.arena,actor))
 
     def _open_barrier(self,match,direct_profile=None):
         self._rebase_clock(match)
-        match.phase='battle';match.last_real=time.monotonic()
+        match.phase='battle';match.last_real=self._monotonic()
         self._persist(match)
         direct=[]
         for ident in sorted((match.connected & match.entered)-match.left):
@@ -576,7 +696,7 @@ class BattleService:
         callback and map deadline. Adopt it into the SAME shared arena object;
         peers never receive separate simulations or duplicate entry snapshots.
         """
-        real_ms=time.time_ns()//1000000
+        real_ms=self._wall_ms()
         if real_ms==match.clock_ms:return
         from battle_persistence import dump_arena,restore_arena
         arena=match.arena;seed=getattr(arena,'_multiplayer_navigation_seed',None)
@@ -592,7 +712,7 @@ class BattleService:
         arena.pending=[(due,order,getattr(arena,callback.__name__) if callback.__self__ is restored else callback,args)
                        for due,order,callback,args in arena.pending]
         install_navigation(arena,seed)
-        match.last_real=time.monotonic()
+        match.last_real=self._monotonic()
 
     def submit_input(self,profile,mid,payload):
         """Nonblocking authenticated input; output still waits for commit.
@@ -649,7 +769,7 @@ class BattleService:
         if (match.phase=='loading' and match.active()
                 and (not (match.connected-match.entered-match.left) or now-match.created>=LOADING_TIMEOUT)):
             self._open_barrier(match)
-            now=time.monotonic()
+            now=self._monotonic()
         self._advance_clock(match,now)
         if match.phase=='battle' and match.active() and not match.arena.pk['finished'] and not match.error:
             match.ticks+=1
@@ -668,12 +788,13 @@ class BattleService:
         # participants keep their stable actor slot for a genuine reconnect.
         if len(match.left)==len(match.states) and (match.phase=='finished' or not match.active()):
             self.matches.pop(match.room_id,None)
+            if self._journal is not None:self._journal.close(match.room_id)
         return match.dirty
 
     def _persist(self,match):
-        self._persist_many([match])
+        self._persist_many([match],self._monotonic())
 
-    def _persist_many(self,matches):
+    def _persist_many(self,matches,now):
         from battle_persistence import dump_arena
         import ranked_matches
         # The graph snapshot is computed once per room, not once per viewer.
@@ -685,7 +806,8 @@ class BattleService:
                 settled=merged=None
                 phase='finished' if match.arena.pk['finished'] else match.phase
                 if match.arena.pk['finished'] and not match.state['battle'].get('completed_recorded'):
-                    settled,merged=ranked_matches.settle_shared(db,match.states,match.arena)
+                    settled,merged=ranked_matches.settle_shared(db,match.states,match.arena,
+                                                                now=self._wall_ms(match.room_id)/1000)
                 states=settled or match.states
                 canonical=_serialization_view(match.state)
                 canonical['multiplayer_players']=[dict(object_id=match.objects[ident],camp=state['room']['camp'],state=state)
@@ -715,7 +837,8 @@ class BattleService:
                 for ident,state in settled.items():
                     match.states[ident].clear();match.states[ident].update(state)
                 match.state['battle'].update(completed_recorded=True,rank_result=merged)
-            match.phase=phase;match.dirty=False
+            match.phase=phase;match.dirty=False;match.saved_at=now
+            if self._journal is not None:self._journal_output(match.room_id,'save',snapshots[match.room_id])
             if phase=='finished' and not match.finished_at:match.finished_at=time.monotonic()
             self._publish_status(match)
 
@@ -733,6 +856,7 @@ class BattleService:
             for ident,state in match.states.items():
                 actor=match.arena.actors[match.objects[ident]]
                 match.pending.extend(private(actor,packet) for packet in ranked_matches.update_packets(state))
+        if self._journal is not None and match.pending:self._journal_output(match.room_id,'pub',match.pending)
         self._fanout(match,match.pending)
         match.pending=[];match.error=''
 
@@ -755,6 +879,7 @@ class BattleService:
             mail.raw.extend(raw);mail.native.extend(native);mail.byte_count+=size
             if mail.byte_count>QUEUE_BYTES:
                 mail.raw.clear();mail.native.clear();mail.byte_count=0;mail.resync=True
+        mail.wake()
 
     def _flush_resyncs(self,match):
         with self._mail_lock:
@@ -791,6 +916,12 @@ class BattleService:
             mail.raw.clear();mail.native.clear();mail.byte_count=0
             return packets
 
+    def wake_socket(self,profile):
+        """Readable when drain_presented has packets; None outside a room."""
+        with self._mail_lock:
+            mail=self._mailboxes.get(int(profile))
+            return mail.wake_recv if mail is not None else None
+
     def present(self,profile,packets):
         return self._call('present',int(profile),list(packets))
 
@@ -810,13 +941,13 @@ class BattleService:
         match=self._match(profile)
         if match is None:
             return
-        self._advance_clock(match,time.monotonic())
+        self._advance_clock(match,self._monotonic())
         actor=match.arena.actors[match.objects[profile]]
         from combat_protocol import stop_move
         actor.position=actor.position_at(match.clock());actor.motion=None
         match.connected.discard(profile);match.entered.discard(profile);match.initialized.discard(profile)
         match.inputs=deque(item for item in match.inputs if item[0]!=profile)
-        match.disconnected_at.setdefault(profile,time.monotonic())
+        match.disconnected_at.setdefault(profile,self._monotonic())
         match.states[profile]['battle']['entered']=False
         self._clear_mailbox(match,profile)
         self._commit_and_publish(match,[stop_move(match.arena.scene_id,actor.id,actor.position)])
@@ -828,7 +959,7 @@ class BattleService:
         match=self._match(profile)
         if match is None:
             return None
-        self._advance_clock(match,time.monotonic())
+        self._advance_clock(match,self._monotonic())
         actor=match.arena.actors[match.objects[profile]]
         if forfeit and match.state['room'].get('ranked') and not match.arena.pk['finished']:
             from pk_rules import finish,settlement
@@ -910,6 +1041,7 @@ class BattleService:
             self._retire_mailbox(match,ident)
         match.phase=phase;match.left.update(match.states)
         self.matches.pop(match.room_id,None)
+        if self._journal is not None:self._journal.close(match.room_id)
 
     def close(self):
         self._closed.set()

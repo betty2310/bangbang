@@ -132,11 +132,13 @@ class Handler(SimpleHTTPRequestHandler):
             return handle_websocket(self, session=session, store=STORE)
         if path == "/health":
             from cpp_backend import status as acceleration_status
+            from multiplayer_battle import service as shared_battles
             with connection() as db:
                 db.execute('SELECT 1 FROM worlds LIMIT 1').fetchone()
             return self._json(200, {"ok": True, "service": "bangbang-private",
                                     "storage": "sqlite", "schema": SCHEMA_VERSION, "instance": os.environ.get("BB_LAUNCH_ID", ""),
-                                    "combat_acceleration": acceleration_status()})
+                                    "combat_acceleration": acceleration_status(),
+                                    "shared_battles": shared_battles.metrics()})
         from guild_protocol import HTTP_ROUTES
         from character_info import HTTP_ROUTES as CHARACTER_ROUTES
         if path.startswith("/capi") or path == "/goodsshopquery.php" or path.lstrip('/').lower() in HTTP_ROUTES | CHARACTER_ROUTES:

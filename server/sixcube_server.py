@@ -986,6 +986,8 @@ def _client_handler(conn: socket.socket, addr) -> None:
             frames = _pop_frames(buf)
             if not frames:
                 try:
+                    if multiplayer_gate is not None and not multiplayer_gate.wait_readable():
+                        continue  # Shared-room packets are ready, or the wait timed out.
                     chunk = conn.recv(4096)
                 except socket.timeout:
                     # The next loop starts with tick_actions; don't tick/save

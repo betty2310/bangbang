@@ -7,6 +7,7 @@ shared combat. Native packets continue to own client phase transitions.
 from copy import deepcopy
 import json
 import logging
+import select
 import struct
 import time
 import uuid
@@ -460,6 +461,23 @@ class MultiplayerGate:
                 self.state.update(projected)
         self.hub.detach(self.profile, self.generation)
         self._clear_local(battle_exit=was_battle)
+
+    def wait_readable(self):
+        """Wait for client bytes; False means poll() must run before the next read.
+
+        In a started room the shared worker wakes this thread as soon as it
+        has released packets. The socket timeout stays as the fallback.
+        """
+        wake = self.battles.wake_socket(self.profile) if self.started_room else None
+        if wake is None:
+            return True  # The caller's recv waits with the socket timeout.
+        readable, _, _ = select.select([self.conn, wake], [], [], self.conn.gettimeout())
+        if wake in readable:
+            try:
+                wake.recv(4096)
+            except OSError:
+                pass  # Another GATE of this player took the signal.
+        return self.conn in readable
 
     def poll(self, *, force=False):
         if not self.enabled:
