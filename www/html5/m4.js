@@ -4,6 +4,9 @@ import {createCombatState, applyCombatPacket, beginPredictedStep,
 import {encodeMoveForward, encodeUseSkill, encodeExitBattleEnd,
   encodeAutoBullet, encodeCacheSkillDestPos} from './combat_protocol.js';
 
+// How often the DOM receives packet metadata while a scene runs.
+const SCENE_UI_INTERVAL_MS = 80;
+
 /** M4 extends the verified room lifecycle; combat state is a separate view. */
 export class M4Connection extends M3Connection {
   constructor(onChange, prepareScene = async () => ({supported: false})) {
@@ -29,9 +32,29 @@ export class M4Connection extends M3Connection {
     return snapshot;
   }
 
-  // DOM metadata is batched by app.js; the renderer reads combat directly on
-  // RAF. Do not clone every map object and effect for each network frame.
+  // The renderer reads combat directly on RAF, so the DOM only needs packet
+  // metadata. A running scene calls update() about 170 times a second; a
+  // snapshot per call cost up to 12% of the main thread on a slow CPU.
+  // Connection and action transitions still deliver at once.
   update(values = {}) { Object.assign(this.state, values);
+    const scene = this.steadySceneKey();
+    if (scene != null && scene === this.deliveredScene) {
+      this.deliveryTimer ??= setTimeout(() => this.deliver(), SCENE_UI_INTERVAL_MS);
+      return;
+    }
+    this.deliver();
+  }
+
+  /** Identifies an unchanged running scene; null in every other state. */
+  steadySceneKey() {
+    const s = this.state, p = s.play;
+    if (s.phase !== 'ready' || p.phase !== 'scene') return null;
+    return `${p.scene?.sceneId}|${p.busy}|${p.error}`;
+  }
+
+  deliver() {
+    clearTimeout(this.deliveryTimer); this.deliveryTimer = null;
+    this.deliveredScene = this.steadySceneKey();
     // A UI render bug must not be reported as bad protocol data and drop the match.
     try { this.onChange(super.snapshot()); } catch (error) { console.error('UI render failed', error); }
   }

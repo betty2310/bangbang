@@ -1,5 +1,6 @@
 import {assetImage,element} from './m8_ui_helpers.js';
 import {M82OriginalMenuMovie} from './m82_swf_player.js';
+import {softwareRendering} from './m81350_graphics_probe.js';
 
 /** Movie roots without animated children use lossless browser image playback.
  * Nested timelines use the exact decoded SWF in a pinned, offline asset player.
@@ -66,6 +67,11 @@ export class M82MenuAnimations {
     }
     if(!item.asset.nativeMovie) {
       this.showImage(item,true);item.host.dataset.animationMode='webp';return;
+    }
+    // Without a GPU each SWF player redraws on the CPU; three of them held the
+    // lobby at 3.5 fps. The image playback of the same movie is far cheaper.
+    if(softwareRendering()) {
+      this.showImage(item,true);item.host.dataset.animationMode='webp-software-fallback';return;
     }
     if(!item.movie) {
       item.movie=new M82OriginalMenuMovie(item.host,item.asset,state=>{

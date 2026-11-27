@@ -1,4 +1,6 @@
 import {SpriteSurface, rendererPreference, saveRendererPreference} from './sprite_surface.js';
+import {FrameLimiter, frameLimitPreference} from './m81350_frame_limit.js';
+import {PerfOverlay} from './m81350_perf_overlay.js';
 import {createBattleGeometry} from './battle_geometry.js';
 import {BattleInput} from './battle_input.js';
 import {visualPosition, visualProjectilePosition, projectileDestination,
@@ -71,7 +73,10 @@ export class BattleView {
     const generation=this.client.generation,sceneGeneration=this.store.sceneGeneration;
     const current=()=>generation===this.client.generation&&scene===this.client.state.play.scene
       &&sceneGeneration===this.store.sceneGeneration;
-    await this.surface.prepareTextures(prepared.graphicsWarmUrls,this.store.images,{current,progress});
+    // Upload every prepared page now. A page left for its first draw is
+    // uploaded inside a battle frame, where the player sees the stall.
+    await this.surface.prepareTextures(prepared.graphicsWarmUrls,this.store.images,
+      {current,progress,maxBytes:this.store.maxDecodedBytes});
     if(!current())throw new DOMException('Đợt tải trận đã thay đổi.','AbortError');
     return prepared;
   }
@@ -85,6 +90,7 @@ export class BattleView {
         : 'Bề mặt hiển thị đang khôi phục; hãy bấm vào bản đồ sau khi tải lại.');
     }});
     this.canvas = this.surface.canvas;
+    this.frameLimiter = new FrameLimiter(); this.perfOverlay = new PerfOverlay(this, $('battle-stage'));
     this.camera = {x: 0, y: 0, zoom: 1}; this.geometry = null; this.prepared = null;
     this.roboActive = false; this.roboCamera = new RoboCamera(); this.roboWorld = new RoboWorld(this);
     this.roboInputLife = null; this.roboSoundWanted = true;
@@ -313,6 +319,8 @@ export class BattleView {
       $('battle-loading').hidden=false;$('battle-loading').textContent='Đang khôi phục hình ảnh…';
       return;
     }
+    // The player's FPS limit skips whole frames: no input tick, draw or HUD.
+    if (!this.frameLimiter.due(now, frameLimitPreference())) return;
     if (this.combatSeen !== state) {
       this.recovery.clear();
       this.combatSeen = state; this.effects.reset(); this.sceneItems.reset();
@@ -462,6 +470,7 @@ export class BattleView {
       this.lastFrameAt = now; this.frames += 1; this.drawTimes.push(performance.now() - begun);
       if (this.frameTimes.length > 1200) this.frameTimes.shift();
       if (this.drawTimes.length > 1200) this.drawTimes.shift();
+      this.perfOverlay.frame(now);
     } catch (error) {
       this.error = error.message; this.input.releaseAll(); this.audio.stopAll(); this.message(`Hiển thị trận cần kiểm tra: ${error.message}`);
       this.recovery.show(error);

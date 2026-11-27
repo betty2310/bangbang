@@ -290,22 +290,21 @@ export class M6Assets extends BattleAssets {
       const reservation = Math.max(0, Number(asset.width) * Number(asset.height) * 4) || 0;
       if (!this.makeRoom(reservation)) throw new Error('Chưa đủ chỗ giải mã atlas đang cần; sẽ thử lại sau khi hiệu ứng cũ kết thúc.');
       this.reservedDecodedBytes += reservation;
-      const image = new Image(); image.decoding = 'async';
-      const url = URL.createObjectURL(new Blob([data]));
+      // The browser decodes an ImageBitmap off the main thread, in the layout
+      // WebGL uploads. An <img> source is converted again inside each
+      // texImage2D call, which blocked a frame for 45-72 ms per 4096² page.
+      let image;
       try {
-        await new Promise((resolve, reject) => {
-          image.onload = resolve;
-          image.onerror = () => reject(new Error(`Không giải mã được ${asset.logical || asset.url}.`));
-          image.src = url;
-        });
-        await image.decode();
+        image = await createImageBitmap(new Blob([data]), {premultiplyAlpha: 'premultiply'});
+      } catch {
+        throw new Error(`Không giải mã được ${asset.logical || asset.url}.`);
       } finally {
-        URL.revokeObjectURL(url);
         if (generation === this.sceneGeneration) this.reservedDecodedBytes = Math.max(0, this.reservedDecodedBytes - reservation);
       }
-      if (generation !== this.sceneGeneration) throw new Error('Tài nguyên thuộc scene cũ.');
-      const bytes = (image.naturalWidth || image.width) * (image.naturalHeight || image.height) * 4;
+      if (generation !== this.sceneGeneration) { image.close(); throw new Error('Tài nguyên thuộc scene cũ.'); }
+      const bytes = image.width * image.height * 4;
       if (!this.makeRoom(bytes)) {
+        image.close();
         this.recordMissing(asset, 'decoded_memory_limit');
         throw new Error('Đội hình cần nhiều bộ nhớ ảnh hơn giới hạn hiện tại. Hãy đóng trận và tải lại.');
       }
@@ -330,7 +329,7 @@ export class M6Assets extends BattleAssets {
 
   evictImage(url) {
     const image = this.images.get(url), meta = this.imageMeta.get(url);
-    if (image) this.onEvictImage(image);
+    if (image) { this.onEvictImage(image); image.close?.(); }
     this.decodedBytes = Math.max(0, this.decodedBytes - (meta?.decodedBytes || 0));
     this.images.delete(url); this.imageMeta.delete(url);
     if (image) this.evictions += 1;

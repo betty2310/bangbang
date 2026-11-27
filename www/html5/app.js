@@ -3,11 +3,11 @@ import {M8BattleAssets} from './m8_assets.js';
 import {M8UI} from './m8_ui.js';
 import {BattleView} from './battle_view.js';
 import {NATIVE_TANK_IDS} from './m6_control_contract.js';
+import {showSoftwareRenderingNotice} from './m81350_graphics_probe.js';
 
 const byId = id => document.getElementById(id);
 let catalog = {}, assets = {}, lastState = null;
 let renderingKey = '', hallKey = '', rosterKey = '', sceneKey = '', settingsKey = '';
-let queuedState = null, renderTimer = null;
 const battleAssets = new M8BattleAssets();
 let battleView = null, outsideUI = null;
 // Keep the accepted battle DOM independent of the replaced outside shell.
@@ -210,20 +210,9 @@ function render(state) {
   renderPlay(state); renderTanks(state); battleView?.update(state);
 }
 
-// Connection and action transitions render immediately. Only an unchanged
-// active scene batches frequent packet metadata at most every80ms.
-const client = new M8Connection(state => {
-  queuedState = state;
-  const canBatch = lastState && state.phase === 'ready' && state.play.phase === 'scene'
-    && lastState.phase === state.phase && lastState.play.phase === state.play.phase
-    && lastState.play.busy === state.play.busy && lastState.play.error === state.play.error
-    && lastState.play.scene?.sceneId === state.play.scene?.sceneId;
-  if (!canBatch) {
-    clearTimeout(renderTimer); renderTimer = null; render(state); return;
-  }
-  if (renderTimer != null) return;
-  renderTimer = setTimeout(() => { renderTimer = null; render(queuedState); }, 80);
-}, async(scene, accountId, progress) => {
+// The connection delivers transitions at once and batches the packet metadata
+// of a running scene (see M4Connection.update).
+const client = new M8Connection(render, async(scene, accountId, progress) => {
   const prepared=await battleAssets.prepareScene(scene, accountId, progress);
   return battleView.prepareSceneGraphics(prepared,scene,progress);
 });
@@ -308,4 +297,5 @@ Promise.all([fetch('./tank_catalog.json', {cache: 'no-cache'}), fetch('./m3_asse
     [catalog, assets] = await Promise.all(responses.map(response => response.json()));
     renderingKey = ''; hallKey = ''; if (lastState) render(lastState);
   }).catch(() => {});
+showSoftwareRenderingNotice();
 client.restore();

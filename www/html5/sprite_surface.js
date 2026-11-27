@@ -1,4 +1,5 @@
 import {NativeColorFilterRenderer} from './m72_sprite_filters.js';
+import {SOFTWARE_RENDERER} from './m81350_graphics_probe.js';
 
 /** A small textured-quad renderer; it has no game or collision logic.
  * Both backends draw the same source rectangles, pivots, opacity and rotation.
@@ -77,7 +78,7 @@ export class SpriteSurface {
         renderer = gl.getParameter(extension.UNMASKED_RENDERER_WEBGL);
       }
     } catch { /* Privacy settings may hide the driver. Rendering still works. */ }
-    const software = /swiftshader|llvmpipe|softpipe|lavapipe|swrast|software|basic render driver/i.test(renderer || '');
+    const software = SOFTWARE_RENDERER.test(renderer || '');
     this.driver = {vendor, renderer, acceleration: software ? 'software-reported'
       : renderer ? 'gpu-reported' : 'unknown'};
     this.contextAttributes = gl.getContextAttributes();
@@ -233,7 +234,9 @@ export class SpriteSurface {
 
   draw(image, {sx = 0, sy = 0, sw, sh, x, y, width = sw, height = sh,
     rotation = 0, alpha = 1, flipX = false, flipY = false, additive = false, matrix = null, bitmapSmoothing}) {
-    if (!image || !sw || !sh || !width || !height || alpha <= 0 || this.lost) return;
+    // An evicted atlas page is a closed ImageBitmap of width 0. Skip it; an
+    // upload from it would throw and stop the whole battle view.
+    if (!image || !image.width || !sw || !sh || !width || !height || alpha <= 0 || this.lost) return;
     x = x * this.transform.scale + this.transform.x; y = y * this.transform.scale + this.transform.y;
     width *= this.transform.scale; height *= this.transform.scale;
     const options = {sx, sy, sw, sh, x, y, width, height, rotation, alpha, flipX, flipY, additive, matrix,

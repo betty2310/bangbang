@@ -5,6 +5,8 @@ import {nativeEventKey,quickcastSlots,DEFAULT_QUICKCAST_SLOTS} from './m81_input
 import {M85_SETTINGS_ASSETS} from './m85_settings_assets.js';
 import {nativeMenuFilters} from './m83_chrome.js';
 import {OUT_OF_RANGE_CHOICES,outOfRangePreference,saveOutOfRangePreference} from './m87_out_of_range.js';
+import {FRAME_LIMIT_CHOICES,frameLimitPreference,saveFrameLimitPreference} from './m81350_frame_limit.js';
+import {perfOverlayPreference,savePerfOverlayPreference} from './m81350_perf_overlay.js';
 
 let settingsFilterSequence=0;
 
@@ -377,7 +379,7 @@ export class M81Settings {
   }
   render(){
     if(this.disposed||!this.content)return;
-    const renderKey=JSON.stringify([this.tab,this.draft,this.pending,this.leaving,this.notice,this.mutable,this.changed,this.captureAction,this.supportedActions,this.supportedQuickcast,this.getBattleView()?.roboSoundWanted,this.menuAudio?.preferences,outOfRangePreference()]);
+    const renderKey=JSON.stringify([this.tab,this.draft,this.pending,this.leaving,this.notice,this.mutable,this.changed,this.captureAction,this.supportedActions,this.supportedQuickcast,this.getBattleView()?.roboSoundWanted,this.menuAudio?.preferences,outOfRangePreference(),frameLimitPreference(),perfOverlayPreference()]);
     if(renderKey===this.lastRenderKey)return;this.lastRenderKey=renderKey;
     const active=this.content.contains(document.activeElement)?document.activeElement:null;
     const focusKey=active?.dataset?.focusKey||active?.dataset?.testid;
@@ -411,6 +413,19 @@ export class M81Settings {
       const heading=this.artwork('pictureHeading',20,9);if(heading)body.append(heading);
       const renderer=selectInput([{value:'auto',label:'Tự động · ưu tiên GPU'},{value:'canvas',label:'Tương thích · Canvas 2D'}],rendererPreference());renderer.dataset.testid='m8-renderer';
       body.append(field('Đồ họa trong trận',renderer),note('Lưu tại trình duyệt này. Tải lại trang để áp dụng chế độ đồ họa.'));
+      // Browser preferences that apply at once, without a reload or the OK button.
+      const frameLimit=selectInput(FRAME_LIMIT_CHOICES,frameLimitPreference());frameLimit.dataset.testid='m81350-frame-limit';frameLimit.disabled=this.pending;
+      frameLimit.addEventListener('change',()=>{
+        try{saveFrameLimitPreference(frameLimit.value);this.notice='Đã lưu giới hạn FPS.';}catch(error){this.notice=error.message;}
+        this.render();
+      });
+      const perfOverlay=selectInput([{value:'0',label:'Tắt'},{value:'1',label:'Bật · phím F3'}],perfOverlayPreference()?'1':'0');perfOverlay.dataset.testid='m81350-perf-overlay';perfOverlay.disabled=this.pending;
+      perfOverlay.addEventListener('change',()=>{
+        try{savePerfOverlayPreference(perfOverlay.value==='1');this.notice='Đã lưu lựa chọn hiển thị thông số.';}catch(error){this.notice=error.message;}
+        this.render();
+      });
+      body.append(field('Giới hạn FPS trong trận',frameLimit),field('Hiện FPS và thông số trong trận',perfOverlay),
+        note('FPS không vượt quá tần số quét của màn hình. Hai lựa chọn này áp dụng ngay.'));
       body.append(this.button('Lưu đồ họa và tải lại',()=>{saveRendererPreference(renderer.value);globalThis.location.reload();},{disabled:this.pending||!!this.changed,testId:'m8-renderer-save'}));
       if(this.snapshot?.play?.phase==='scene'&&typeof this.onFullscreen==='function')body.append(this.button(document.fullscreenElement?'Thoát toàn màn hình':'Toàn màn hình',()=>this.toggleFullscreen(),{
         disabled:!this.mutable||!!this.changed,testId:'m85-settings-fullscreen',title:this.changed?'Bấm OK để lưu thay đổi trước khi chuyển toàn màn hình.':''}));
