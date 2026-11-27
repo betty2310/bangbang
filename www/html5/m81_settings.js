@@ -55,7 +55,7 @@ export function setSettingsFlag(flags,bit,enabled) {
   if(!SETTINGS_FLAGS.some(row=>row.bit===bit))throw new Error('Thiết lập không hợp lệ.');
   return (enabled?(flags|bit):(flags&~bit))>>>0;
 }
-export const DEFAULT_SUPPORTED_ACTIONS = Object.freeze([82,69,32,1000]);
+export const DEFAULT_SUPPORTED_ACTIONS = Object.freeze([82,69,32,81,1000]);
 export const DEFAULT_SUPPORTED_QUICKCAST = DEFAULT_QUICKCAST_SLOTS;
 export function visibleSettingsKeys(supported=DEFAULT_SUPPORTED_ACTIONS){return SETTINGS_KEYS.filter(row=>supported.includes(row.code));}
 export function visibleQuickcastSlots(supported=DEFAULT_SUPPORTED_QUICKCAST){return QUICKCAST_SLOTS.filter(slot=>supported.includes(slot));}
