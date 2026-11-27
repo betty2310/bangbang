@@ -41,25 +41,74 @@ function scrollbar(ui,height,{green=false,onUp=null,onDown=null}={}){
   root.append(art(ui,prefix+'_bk',0,16,16,height-32),button(ui,prefix+'_up','Cuộn lên',onUp,0,0),
     button(ui,prefix+'_down','Cuộn xuống',onDown,0,height-18));return root;
 }
+// sixcube CHAT_CHANNEL bits. Each tab shows its own channels and sends on one.
+const CH={private:1,normal:2,team:4,room:8,roomCamp:16,scene:32,sceneCamp:64,guild:1024};
+const CHAT_TABS=[
+  {text:'Tổng',send:null,show:null},
+  {text:'Room',send:CH.room,show:[CH.room,CH.roomCamp,CH.scene,CH.sceneCamp]},
+  {text:'Team',send:CH.team,show:[CH.team,CH.roomCamp,CH.sceneCamp]},
+  {text:'Guild',send:CH.guild,show:[CH.guild]},
+  {text:'Chat riêng',send:CH.private,show:[CH.private]}];
+const CHANNEL_NAME={1:'Riêng',2:'Thế giới',4:'Team',8:'Room',16:'Phe',32:'Trận',64:'Phe',128:'Thế giới',1024:'Guild'};
 function createChat(ui,isRoom){
   const root=at(element('section',null,'m84-native-chat'),isRoom?9:10,407,464,202);
   root.setAttribute('aria-label','Khung chat');root.append(art(ui,'chatBk',0,-6));
-  ['Tổng','Room','Team','Guild','Chat riêng'].forEach((text,i)=>{
-    const tab=button(ui,i===0?'chat_channel_select':'chat_channel_item',text,null,31+i*71,1);
-    tab.append(label(text,0,1,69,24,'m84-chat-tab-label'));tab.setAttribute('aria-disabled','true');
-    tab.title='Kênh chat chưa được máy chủ hiện tại hỗ trợ';root.append(tab);
+  let tabIndex=0,lastKey='';
+  const log=at(element('div',null,'m84-chat-log'),30,28,398,120);log.setAttribute('role','log');log.setAttribute('aria-live','polite');
+  const tabs=CHAT_TABS.map((tab,i)=>{
+    const b=button(ui,'chat_channel_item',tab.text,()=>select(i),31+i*71,1);
+    b.append(label(tab.text,0,1,69,24,'m84-chat-tab-label'));b.dataset.testid='m84-chat-tab-'+i;root.append(b);return b;});
+  const scroll=dy=>{log.scrollTop+=dy;};
+  for(const [key,y,text,action] of [['chat_clear',53,'Xóa chat',()=>ui.client.clearChat()],['chat_up',77,'Cuộn lên',()=>scroll(-60)],
+    ['chat_down',101,'Cuộn xuống',()=>scroll(60)],['chat_downend',125,'Cuối chat',()=>{log.scrollTop=log.scrollHeight;}]])
+    root.append(button(ui,key,text,action,10,y));
+  root.append(log,at(scrollbar(ui,120,{onUp:()=>scroll(-60),onDown:()=>scroll(60)}),428,28));
+  const input=at(element('form',null,'m84-chat-input'),0,159,239,40);
+  const channel=label('',31,10,70,19,'m84-chat-channel');
+  // Private chat names its receiver in the channel label's place.
+  const receiver=at(textInput('',{placeholder:'Người nhận',maxLength:32}),28,9,76,20);
+  receiver.className='m84-chat-field';receiver.setAttribute('aria-label','Người nhận tin riêng');
+  const text=at(textInput('',{placeholder:'Nhập tin…',maxLength:120}),108,9,106,20);
+  text.className='m84-chat-field';text.setAttribute('aria-label','Tin nhắn chat');text.dataset.testid='m84-chat-input';
+  // The lobby menu bar starts right after the native 239-pixel input bar.
+  input.append(art(ui,'chatbghead',6,-3),art(ui,'chatbgmid',116,-3,98,43),art(ui,'chatbgtail',214,-3),channel,receiver,text);
+  // Typing must not reach the lobby or battle keyboard handlers.
+  // With two text fields the browser does not submit on Enter by itself.
+  for(const field of [receiver,text])for(const type of ['keydown','keyup'])field.addEventListener(type,event=>{
+    event.stopPropagation();
+    if(type==='keydown'&&event.key==='Enter'&&!event.isComposing){event.preventDefault();input.requestSubmit();}});
+  input.addEventListener('submit',event=>{
+    event.preventDefault();
+    const tab=CHAT_TABS[tabIndex],send=tab.send??(isRoom?CH.room:CH.normal);
+    if(send===CH.private&&!receiver.value.trim()){receiver.focus();return;}
+    try{if(ui.client.sendChat(send,text.value,send===CH.private?receiver.value.trim():''))text.value='';}
+    catch(error){ui.client.addChat({channel:0,system:true,text:error.message});ui.client.update();}
   });
-  for(const [key,y,text] of [['chat_clear',53,'Xóa chat'],['chat_up',77,'Cuộn lên'],['chat_down',101,'Cuộn xuống'],['chat_downend',125,'Cuối chat']]){
-    const b=button(ui,key,text,null,10,y);b.setAttribute('aria-disabled','true');root.append(b);
+  root.append(input);
+  function select(i){
+    tabIndex=i;lastKey='';
+    tabs.forEach((b,j)=>{b.querySelector('img').src=get(ui,j===i?'chat_channel_select':'chat_channel_item')?.url||'';b.setAttribute('aria-selected',String(j===i));});
+    const tab=CHAT_TABS[i],send=tab.send??(isRoom?CH.room:CH.normal),priv=send===CH.private;
+    setText(channel,CHANNEL_NAME[send]);receiver.hidden=!priv;channel.hidden=priv;
+    update();
   }
-  const log=at(element('div',null,'m84-chat-log'),30,28,398,120);log.setAttribute('role','log');root.append(log,at(scrollbar(ui,120),428,28));
-  // No chat transport is available. Retain the native empty panel and channel
-  // silhouette without invented messages or an enabled send action.
-  const input=at(element('div',null,'m84-chat-input'),0,159,239,40);
-  input.append(art(ui,'chatbghead',6,-3),art(ui,'chatbgmid',116,-3,98,43),art(ui,'chatbgtail',214,-3),
-    label(isRoom?'Room':'Thế giới',31,10,70,19,'m84-chat-channel'));
-  const unavailable=at(element('span','Chat chưa mở','m84-chat-unavailable'),122,10,96,19);
-  unavailable.title='Chưa có máy chủ chuyển phát chat';input.append(unavailable);root.append(input);return root;
+  function update(){
+    const messages=ui.client.state.chatMessages||[],show=CHAT_TABS[tabIndex].show;
+    const key=tabIndex+':'+(messages.at(-1)?.id??0)+':'+messages.length;
+    text.disabled=ui.client.state.phase!=='ready';
+    if(key===lastKey)return;lastKey=key;
+    const atEnd=log.scrollTop+log.clientHeight>=log.scrollHeight-4;
+    log.replaceChildren(...messages.filter(m=>m.system||!show||show.includes(m.channel)).map(m=>{
+      const row=element('div',null,'m84-chat-line'+(m.system?' is-system':''));
+      if(!m.system){
+        row.append(element('span',`[${CHANNEL_NAME[m.channel]||'Chat'}]`,'m84-chat-tag ch-'+m.channel));
+        const who=m.channel===CH.private&&m.senderId===ui.client.state.accountId?`→ ${m.receiver}`:m.sender;
+        row.append(element('span',` ${who}: `,'m84-chat-name'));
+      }
+      row.append(element('span',m.text,'m84-chat-text'));return row;}));
+    if(atEnd)log.scrollTop=log.scrollHeight;
+  }
+  ui.chatBox={update};select(0);return root;
 }
 export {createChat as createNativeFlowChat};
 /** HallPlayerRender reads PLAYER_BRIEF for the room rank. Account cosmetics
@@ -159,6 +208,7 @@ export function buildNativeHall(ui){
 export function updateNativeHall(ui){
   const s=ui.state,p=s.play,busy=s.phase!=='ready'||!!p.busy,queued=!!s.multiplayer?.queue.active;
   for(const tab of ui.hallTabs||[])tab.disabled=busy;
+  ui.chatBox?.update();
   if(ui.hallKind==='ranked'){ui.rankedView?.tick();ui.hallSidebar?.update();return;}
   ui.createButton.disabled=busy||queued;ui.findButton.disabled=busy||queued;
   ui.hallRefresh.disabled=busy;
@@ -273,6 +323,7 @@ export function buildNativeRoom(ui){
   ui.roomSidebar=createSidebar(ui);ui.content.append(ui.readyButton,ui.startButton,ui.ownerCancel,ui.changeCamp,createChat(ui,true),ui.roomSidebar.root);
 }
 export function updateNativeRoom(ui){
+  ui.chatBox?.update();
   const s=ui.state,managed=sharedWaitingRoom(s),roster=managed?managed.seats.map(row=>roomPerson(s,row)).filter(Boolean):s.flow.roster;
   const self=roster.find(c=>c.accountId===s.accountId),selfCamp=self?.camp||1;
   const busy=!!s.play.busy||s.phase!=='ready',owner=(managed?.owner_id||s.flow.creatorAccountId)===s.accountId;

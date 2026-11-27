@@ -36,8 +36,8 @@ TCP_DESTINATION = ("127.0.0.1", 49119)
 MAX_FRAME = 1024 * 1024
 SESSION_CHECK_INTERVAL = 5.0
 CLIENT_IDLE_TIMEOUT = 90.0
-# Only operations exposed by the current outside-match UI. No chat messages,
-# arbitrary native commands, alternate TCP targets or authentication shortcuts.
+# Only operations exposed by the current HTML5 UI. No arbitrary native
+# commands, alternate TCP targets or authentication shortcuts.
 M8_MESSAGES = frozenset((60000, 60002, 60004, 60006, 60008, 350, 556, 557, 68, 69, 75, 76, 77, 78, 79, 88, 153, 155, 156, 157, 158, 159, 166, 200, 203, 204, 207, 210, 250, 304, 558,
                         320, 321, 322, 423, 424, 425, 426, 427, 430,
                         651, 652, 653, 654, 655, 656, 657, 658, 659, 660, 662, 663, 665, 666, 668, 669, 670, 672, 778))
@@ -45,7 +45,7 @@ ALLOWED_MESSAGES = {
     "AUTH": frozenset((51, 52)),
     "GATE": frozenset((52, 54, 56, 61, 72, 165, 215, 501, 503, 509, 510, 512, 514, 552,
                        600, 601, 602, 605, 607, 610, 611, 613, 614)) | M8_MESSAGES,
-    "CHAT": frozenset((54, 60)),
+    "CHAT": frozenset((54, 60, 450)),
 }
 
 
@@ -297,6 +297,12 @@ class NativeGuard:
             if len(body) != 8:
                 raise WebSocketError("C60 requires its native u64 clock", 1008)
             struct.unpack("<II", body)
+            return
+        if self.role == "CHAT" and mid == 450:
+            # Shape only. Native CHAT replaces every sender field with the
+            # bound profile and decides the recipients.
+            from chat_hub import decode
+            decode(body)
             return
         if self.role == "GATE":
             if mid == 56:

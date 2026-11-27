@@ -141,6 +141,24 @@ export function encodeChatHeartbeat(timeMs = Date.now()) {
   return frame(60, new Writer().u32(low).u32(high));
 }
 
+// sixcube.protocol.ShareTypes.CHAT_CHANNEL bits used by the HTML5 chat boxes.
+export const CHAT_CHANNEL = Object.freeze({private: 1, normal: 2, team: 4, room: 8, roomCamp: 16,
+  scene: 32, sceneCamp: 64, world: 128, guild: 1024});
+
+function writeTime(w, timeMs) {
+  // INT64 is written as lowpart then hipart, the same order as SystemHeartBeat.
+  return w.u32(timeMs % 0x100000000).u32(Math.floor(timeMs / 0x100000000));
+}
+
+export function encodeChat(channel, content, receiver = '', timeMs = Date.now()) {
+  // ChatMessage.writeToStream. Native CHAT replaces every sender field with
+  // the bound character, so the client leaves them empty.
+  if (!Object.values(CHAT_CHANNEL).includes(channel)) throw new RangeError('Unknown chat channel');
+  const w = new Writer().i32(channel).u8(0).u8(0).u8(0).u32(0).string('').string('')
+    .u32(0).u32(0).string('').string(receiver).string(content).string('');
+  return frame(450, writeTime(writeTime(w, timeMs), 0));
+}
+
 // Full CHAR_BASIC fixed prefix, 126 bytes, then UTF-8 name and UUID.
 const CHAR_BASIC = [
   ['accountId', 'u32'], ['sex', 'u8'], ['level', 'u8'], ['vipTime', 'u32'], ['exp', 'i32'],
@@ -258,11 +276,23 @@ export function decodePacket({ msgId, payload }) {
         boardId: p.u32(), items: Array.from({ length: 30 }, () => p.u32()),
       })) };
       break;
-    case 3500:
-      // Python CHAT confirmation is a constant 10-byte legacy body. Retain it, do not infer field names.
-      r.need(10);
-      result = { type: 'chatReady', raw: r.rest(), decoded: false };
+    case 3500: {
+      // ChatErrorInfo. The bind confirmation is ECE_AUTH_OK (1) with 4 legacy tail bytes.
+      const errNo = r.i32();
+      result = { type: errNo === 1 ? 'chatReady' : 'chatError', errNo, message: r.string() };
       break;
+    }
+    case 450: {
+      // ChatMessage with ChatContents; the two INT64 times are not needed by the UI.
+      const channel = r.i32(), senderVip = r.u8(), senderGm = r.u8(), receiverVip = r.u8();
+      const senderId = r.u32(), senderUuid = r.string(), sender = r.string();
+      r.u32();
+      const receiverId = r.u32(), receiverUuid = r.string(), receiver = r.string();
+      result = { type: 'chat', channel, senderVip, senderGm, receiverVip, senderId, senderUuid, sender,
+        receiverId, receiverUuid, receiver, content: r.string(), params: r.string() };
+      r.need(16); r.offset += 16;
+      break;
+    }
     default:
       result = { type: 'unknown', name: KNOWN_UNDECODED[msgId] || null, raw: r.rest(), decoded: false };
   }

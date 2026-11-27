@@ -1,6 +1,6 @@
 import {SixcubeStream} from './sixcube.js';
 import {encodeVersion, encodeLogin, encodeBind, encodeEnter, encodeReady,
-  encodeSync, encodeTick, encodeChatHeartbeat} from './protocol.js';
+  encodeSync, encodeTick, encodeChatHeartbeat, encodeChat} from './protocol.js';
 import {decodePacket} from './protocol_m8.js';
 
 const PHASE_TIMEOUT = 12000;
@@ -12,6 +12,7 @@ const CHAT_HEARTBEAT_EVERY = 5; // CHAT only needs C60 about every 15 s.
 const CHAR_PACKETS = [1005, 1503, 1016, 1955, 1050, 1029, 1028, 1047, 1036];
 const GARAGE_PACKETS = [1100, 1455, 1454, 1045, 1023, 1150, 1724];
 const CONTAINER_IDS = [0, 2, 3, 4, 6, 7, 9, 10];
+const CHAT_HISTORY = 100;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /** A binary stream for one native role. A WebSocket message is not a TCP frame. */
@@ -150,7 +151,7 @@ export class LobbyConnection {
     return {phase: 'idle', message: 'Đăng nhập để kết nối sảnh.', username: '', accountId: null,
       charUuid: '', character: null, tanks: [], containers: {}, packets: [], packetCount: 0,
       bytesReceived: 0, stages: {web: false, auth: false, gate: false, lobby: false, chat: false},
-      latencyMs: null, reconnectAttempt: 0};
+      latencyMs: null, reconnectAttempt: 0, chatMessages: [], chatSequence: 0};
   }
 
   update(values = {}) { Object.assign(this.state, values);
@@ -166,7 +167,8 @@ export class LobbyConnection {
         charUuid: s.character.charUuid, name: s.character.name, level: s.character.level,
         sex: s.character.sex} : null, tanks: s.tanks, containers: s.containers,
       packets: s.packets.slice(-80), packetCount: s.packetCount, bytesReceived: s.bytesReceived,
-      stages: {...s.stages}, latencyMs: s.latencyMs, reconnectAttempt: s.reconnectAttempt};
+      stages: {...s.stages}, latencyMs: s.latencyMs, reconnectAttempt: s.reconnectAttempt,
+      chatMessages: s.chatMessages, chatSequence: s.chatSequence};
   }
 
   phase(name, message) { this.update({phase: name, message}); }
@@ -178,6 +180,10 @@ export class LobbyConnection {
     s.bytesReceived += packet.byteLength;
     s.packets.push({role, id: packet.msgId, type: packet.type, bytes: packet.byteLength});
     if (s.packets.length > 80) s.packets.shift();
+    if (packet.type === 'chat' || packet.type === 'chatError') this.addChat(packet.type === 'chat'
+      ? {channel: packet.channel, senderId: packet.senderId, sender: packet.sender,
+        receiver: packet.receiver, text: packet.content}
+      : {channel: 0, system: true, text: packet.message || 'Không gửi được tin nhắn.'});
     if (packet.type === 'characterData') s.character = packet;
     if (packet.type === 'garage') s.tanks = packet.tanks;
     if (packet.type === 'container') {
@@ -194,6 +200,24 @@ export class LobbyConnection {
     }
     this.update();
   }
+
+  addChat(message) {
+    const s = this.state;
+    s.chatMessages = [...s.chatMessages, {...message, id: ++s.chatSequence}].slice(-CHAT_HISTORY);
+  }
+
+  /** Send one line on a CHAT_CHANNEL; the server echoes it back to the sender. */
+  sendChat(channel, text, receiver = '') {
+    const content = String(text).trim().slice(0, 120);
+    if (!content) return false;
+    if (this.state.phase !== 'ready' || !this.chat) {
+      this.addChat({channel: 0, system: true, text: 'Chưa kết nối máy chủ chat.'}); this.update(); return false;
+    }
+    this.chat.send(encodeChat(channel, content, receiver));
+    return true;
+  }
+
+  clearChat() { this.state.chatMessages = []; this.update(); }
 
   async login(username, password) {
     const generation = ++this.generation;
@@ -311,6 +335,7 @@ export class LobbyConnection {
       chat.send(encodeBind(sessionKey, accountId));
       await chat.packet(3500); ensureCurrent();
       this.state.stages.chat = true;
+      this.chat = chat;
       this.reconnectAttempt = 0;
       this.state.reconnectAttempt = 0;
       this.phase('ready', 'Đã vào sảnh trên server hiện hành.');
@@ -380,6 +405,7 @@ export class LobbyConnection {
     const channels = this.channels;
     this.channels = [];
     this.gate = null;
+    this.chat = null;
     Object.assign(this.state.stages, {auth: false, gate: false, lobby: false, chat: false});
     this.state.latencyMs = null;
     this.pingSamples = [];

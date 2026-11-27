@@ -47,6 +47,7 @@ import prebattle_selection
 import characters
 import guilds
 import guild_protocol
+import chat_hub
 import guild_combat
 import queue
 import skin_effects
@@ -578,6 +579,7 @@ def _client_handler(conn: socket.socket, addr) -> None:
     world_connections = ExitStack()
     world_db = None
     guild_inbox = None
+    chat_inbox = None
     mail_inbox = None
     mail_extension = False  # Negotiated by a valid C60000 v1, never persisted.
     economy_context = economy_actions.session()  # Ephemeral GATE generation, never checkpointed.
@@ -652,6 +654,15 @@ def _client_handler(conn: socket.socket, addr) -> None:
             else:
                 data = b''.join(_frame(mid, body) for mid, body in offline_mail.changed_packets(world_db, include_extension=mail_extension))
                 conn.sendall(data)
+        if chat_inbox is not None:
+            while True:
+                try:
+                    notifications = chat_inbox.get_nowait()
+                except queue.Empty:
+                    break
+                data = b''.join(_frame(mid, body) for mid, body in notifications)
+                conn.sendall(data)
+                _dump(addr, 'S->C', data, tag='CHAT-MESSAGE')
         if guild_inbox is not None:
             while True:
                 try:
@@ -1831,7 +1842,11 @@ def _client_handler(conn: socket.socket, addr) -> None:
                 # ==============================================================
                 elif role == "CHAT":
                     if mid == 0x0036:
-                        characters.bind(payload)
+                        chat_profile, _ = characters.bind(payload)
+                        if chat_inbox is None:
+                            session_state['chat_profile'] = chat_profile
+                            chat_inbox = chat_hub.register(chat_profile)
+                            conn.settimeout(0.1)  # Bounds delivery delay for other players' chat.
                         # Bind chat token -> Chat connect confirm (0x0DAC)
                         f_chat_ok = _frame(0x0DAC, b"\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00")
                         conn.sendall(f_chat_ok)
@@ -1840,6 +1855,12 @@ def _client_handler(conn: socket.socket, addr) -> None:
                     elif mid == 0x003C:
                         # Chat heartbeat ping - just keep alive
                         pass
+                    elif mid == chat_hub.MSG_CHAT and chat_inbox is not None:
+                        error = chat_hub.route(session_state['chat_profile'], payload)
+                        if error is not None:
+                            conn.sendall(_frame(chat_hub.MSG_CHAT_ERROR, error))
+                        else:
+                            tick_actions()  # Deliver the sender's own echo now.
 
                 checkpoint()
 
@@ -1862,6 +1883,8 @@ def _client_handler(conn: socket.socket, addr) -> None:
                 _record_error(addr, role, exc, 'Guild disconnect error')
         if mail_inbox is not None:
             offline_mail.unsubscribe(session_state['char_id'], mail_inbox)
+        if chat_inbox is not None:
+            chat_hub.unregister(session_state['chat_profile'], chat_inbox)
         world_connections.close()
         if world_lock is not None:
             world_lock.release()

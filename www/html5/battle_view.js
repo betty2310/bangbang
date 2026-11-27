@@ -139,6 +139,7 @@ export class BattleView {
       onPortraitHover: accountId => this.input.hoverPortrait(accountId),
       portraitCopyAvailability: (accountId, now) => this.input.portraitCopyAvailability(accountId, now),
       onExit: () => this.run(async () => { this.input.releaseAll(); await client.leaveRoom(); }),
+      onChat: ({text, channel}) => client.sendChat(channel, text),
       onSettings: () => {
         if(this.onOpenSettings){this.input.releaseAll('settings');this.onOpenSettings();return;}
         this.input.releaseAll(); $('robo-settings').hidden = !$('robo-settings').hidden;
@@ -1165,6 +1166,7 @@ export class BattleView {
       this.roboHud.update({state, catalog: this.prepared.catalog, hudCatalog: this.prepared.roboHudCatalog,
         now, selectedSlot:input.selectedSlot, keyBindings:this.input.inputOptions?.mapping, connected: this.client.state.phase === 'ready', spectator: this.spectator.snapshot(),
         killFeed: this.effects.feed, pingMs: this.client.state.latencyMs,
+        chatMessages: this.client.state.chatMessages.map(m => ({name: m.system ? '' : m.sender, text: m.text})),
         practiceMode: practice, remainingSeconds: practice?null:['result','draw'].includes(state.deathRound?.phase)?0:remaining, serverTimeMs:clock, targetScore: practice?null:Number(this.prepared.map.raw.iWinParam),
         mapTitle: pkMapName(state.mapId,room), objectiveText: pkObjectiveText(state.mapId,room),
         message: this.messageAt != null && now - this.messageAt < 2500 ? $('battle-input-message').textContent
