@@ -26,6 +26,34 @@ export function nativeSkillPreview(skill,from,to) {
   return result;
 }
 
+/** A circle in the style of the select_arrow sprite: bright cyan edge over a
+ * soft fill. The turning ring and ticks keep the area readable on any ground. */
+function drawSkillCircle(c,x,y,radius,now) {
+  if(!(radius>0))return;
+  const turn=(now/4000)%1*Math.PI*2,full=Math.PI*2;
+  c.save();c.translate(x,y);
+  const fill=c.createRadialGradient(0,0,0,0,0,radius);
+  fill.addColorStop(0,'rgba(2,240,255,.06)');fill.addColorStop(.7,'rgba(2,240,255,.16)');fill.addColorStop(1,'rgba(2,240,255,.34)');
+  c.fillStyle=fill;c.beginPath();c.arc(0,0,radius,0,full);c.fill();
+  c.shadowColor='rgba(2,240,255,.9)';c.shadowBlur=8;
+  c.strokeStyle='rgba(10,218,238,.95)';c.lineWidth=2.5;c.beginPath();c.arc(0,0,radius,0,full);c.stroke();
+  c.shadowBlur=0;
+  // Inner dashed ring turns slowly so the area reads as "aiming", not a static decal.
+  c.strokeStyle='rgba(2,240,255,.55)';c.lineWidth=1.5;c.setLineDash([radius*.12,radius*.08]);c.lineDashOffset=-turn*radius;
+  c.beginPath();c.arc(0,0,radius*.68,0,full);c.stroke();c.setLineDash([]);
+  // Four ticks on the edge, pointing at the centre, turning the other way.
+  c.strokeStyle='rgba(220,255,255,.9)';c.lineWidth=2;c.beginPath();
+  for(let i=0;i<4;i++){const a=-turn+i*Math.PI/2,cos=Math.cos(a),sin=Math.sin(a);
+    c.moveTo(cos*radius*.86,sin*radius*.86);c.lineTo(cos*radius*1.04,sin*radius*1.04);}
+  c.stroke();
+  // Centre mark: where the skill lands.
+  const mark=Math.min(10,radius*.12);
+  c.strokeStyle='rgba(220,255,255,.85)';c.lineWidth=1.5;c.beginPath();
+  c.moveTo(-mark,0);c.lineTo(mark,0);c.moveTo(0,-mark);c.lineTo(0,mark);c.stroke();
+  c.fillStyle='rgba(2,240,255,.9)';c.beginPath();c.arc(0,0,2,0,full);c.fill();
+  c.restore();
+}
+
 export function drawNativeTargeting(view,state,now) {
   const input=view.input.snapshot(),self=state.actors[String(state.selfObjectId)];
   if(!self||self.dead||self.removed||self.hp<=0||state.result)return;
@@ -58,7 +86,9 @@ export function drawNativeTargeting(view,state,now) {
   c.save();c.translate(origin.x,origin.y);c.scale(zoom,zoom);
   if(warning||hover||value.maxRing){c.strokeStyle=warning?'#ff0000':'#02f0ff';c.lineWidth=2;c.beginPath();c.arc(0,0,value.range,0,Math.PI*2);c.stroke();}
   const shape=warning?null:value.shape;
-  if(shape?.kind==='circle'){c.fillStyle=hover?'rgba(2,240,255,.3)':'rgba(255,0,0,.3)';c.beginPath();c.arc(shape.x||0,shape.y||0,shape.radius,0,Math.PI*2);c.fill();}
+  // Same cyan as the line (select_arrow/select_rect) and cone previews, so
+  // every skill area reads alike. Red stays reserved for the out-of-range ring.
+  if(shape?.kind==='circle')drawSkillCircle(c,shape.x||0,shape.y||0,shape.radius,now);
   if(shape?.kind==='sector'){
     c.rotate(shape.rotation);c.beginPath();c.moveTo(0,36);
     for(let i=0;i<shape.angle;i++){const a=((180-shape.angle)/2+i)*Math.PI/180;c.lineTo(shape.radius*Math.cos(a),shape.radius*Math.sin(a)+36);}
