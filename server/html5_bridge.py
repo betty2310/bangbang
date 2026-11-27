@@ -126,6 +126,10 @@ def _same_origin(handler):
     try:
         parsed = urlsplit(origin)
         scheme = "https" if isinstance(handler.connection, ssl.SSLSocket) else "http"
+        # An HTTPS reverse proxy on loopback (Amp orb portal) terminates TLS for us.
+        if (handler.client_address[0] == "127.0.0.1"
+                and handler.headers.get("X-Forwarded-Proto", "").lower() == "https"):
+            scheme = "https"
         return (parsed.scheme == scheme and parsed.netloc.lower() == host.lower()
                 and parsed.username is None and not parsed.path.rstrip("/")
                 and not parsed.query and not parsed.fragment)

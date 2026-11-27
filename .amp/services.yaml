@@ -1,0 +1,17 @@
+services:
+  bangbang:
+    # Play on a gitignored copy of the bundled sample save, so the tracked DB stays clean.
+    command: >-
+      mkdir -p runtime/state &&
+      { [ -f runtime/state/bangbang.sqlite3 ] || cp data/bangbang.sqlite3 runtime/state/bangbang.sqlite3; } &&
+      BB_DATABASE="$PWD/runtime/state/bangbang.sqlite3"
+      exec python3 -I -B -X utf8 server/app.py
+      --bind 127.0.0.1 --port "$PORT" --html5-local --native-port 49119
+      --enable-admin-buff --admin-key-file data/admin_buff.key --log-level WARNING
+    env:
+      BB_ACCELERATION: auto
+    health: /health
+    portal:
+      url: /html5/
+      title: BangBang
+      description: "Sample login: html5_m5_xayda / nxAZXXe5MzepFg"
