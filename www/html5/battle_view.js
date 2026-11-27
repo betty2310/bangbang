@@ -11,6 +11,7 @@ import {NativeBodyTimeline, nativeCannonFrame} from './battle_timeline.js';
 import {SpectatorCamera} from './spectator.js';
 import {BattleTeamHud} from './battle_team.js';
 import {selfKdaView} from './team_hud_state.js';
+import {BattleScoreboard} from './battle_scoreboard.js';
 import {SceneItemRenderer} from './scene_items.js';
 import {actorAppearance, aiNpcTemplate, actorLifeBarVisible, mapNpcDisplayTemplate,
   nativeNpcImageField} from './tank_appearance.js';
@@ -121,6 +122,13 @@ export class BattleView {
       if (this.client.state.phase === 'ready'
           && this.spectator.selectAccount(this.client.combat, accountId, performance.now())) this.input.releaseAll();
     });
+    this.scoreboard = new BattleScoreboard($('battle-stage'));
+    window.addEventListener('keydown', event => {
+      if (clientReady(this.client.state) && !event.repeat)
+        this.scoreboard.key(event, this.client.state.meta?.settings, true);
+    });
+    window.addEventListener('keyup', event => this.scoreboard.key(event, this.client.state.meta?.settings, false));
+    window.addEventListener('blur', () => this.scoreboard.release());
     this.input = new BattleInput({canvas: this.canvas, client,
       worldPoint: (x, y) => this.worldPoint(x, y), getGeometry: () => this.geometry,
       onMessage: text => this.message(text)});
@@ -1158,6 +1166,8 @@ export class BattleView {
   }
 
   drawHud(state, self, now) {
+    this.scoreboard.update(state, {roomId: this.client.state.play.room?.roomId,
+      battleLevelMap: Number(this.prepared.map.raw?.nOpenBattleLevel) > 0});
     if (this.roboActive) {
       const input = this.input.snapshot(), clock = serverTimeAt(state, now);
       const room=this.client.state.play.room,practice=Number(state.mapId)===7&&isPracticeRoom(room);
@@ -1271,7 +1281,7 @@ export class BattleView {
       pveBoss: this.pveBossHud.snapshot(this.client.combat),
       robo: this.roboActive ? {camera: this.roboCamera.snapshot(), hud: this.roboHud.snapshot(),
         world: this.roboWorld.snapshot()} : null,
-      spectator: this.spectator.snapshot(), team: this.teamHud.snapshot(), postmatch: this.postmatch.snapshot()};
+      spectator: this.spectator.snapshot(), team: this.teamHud.snapshot(), scoreboard: this.scoreboard.snapshot(), postmatch: this.postmatch.snapshot()};
   }
 }
 

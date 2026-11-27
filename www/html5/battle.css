@@ -18,3 +18,20 @@
 .m84-battle-recovery-actions button:focus-visible{outline:3px solid #ffe172;outline-offset:3px}
 .m84-battle-recovery-actions button:disabled{opacity:.6;cursor:wait}
 .m84-battle-recovery-status:empty{display:none}
+
+/* Native GamePlayerScoreFrame: 500x420, black 0.7 rounded panel, two 410px
+   grids with 20px rows, held open by the battlefield-info key (default G). */
+.battle-scoreboard{position:absolute;left:50%;top:50%;z-index:7;transform:translate(-50%,-50%);box-sizing:border-box;width:500px;max-width:calc(100% - 16px);max-height:calc(100% - 16px);overflow:hidden;padding:14px 45px 12px;background:#000000b3;border:1px solid #000;border-radius:15px;color:#fff;font:12px Tahoma,Arial,sans-serif;text-align:center;pointer-events:none}
+.battle-scoreboard[hidden]{display:none}
+.battle-scoreboard-title{margin:0 0 6px;font:bold 20px Tahoma,Arial,sans-serif}
+.battle-scoreboard-title[data-side=blue]{color:#55a9ff}.battle-scoreboard-title[data-side=red]{color:#ff4957}
+.battle-scoreboard-grid{width:410px;max-width:100%;margin:0 auto 12px;border-collapse:collapse;table-layout:fixed;font-size:12px;text-align:center}
+.battle-scoreboard-grid th{position:static;height:22px;padding:0 2px;border:0;background:none;color:#38f929;font:bold 14px Tahoma,Arial,sans-serif;text-align:center;white-space:nowrap}
+.battle-scoreboard-grid th:first-child{width:38%}
+.battle-scoreboard-grid.level th{font-size:12px;white-space:normal;line-height:1.1}.battle-scoreboard-grid.level th:first-child{width:30%}
+.battle-scoreboard-grid td{height:20px;padding:0 4px;border:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.battle-scoreboard-grid th:first-child,.battle-scoreboard-grid td.name{text-align:left}
+.battle-scoreboard-grid tbody tr:nth-child(even){background:#151515}
+.battle-scoreboard-grid tr.self td.name{color:#ffe400;font-weight:bold}
+.battle-scoreboard-grid td.name{color:#fff}.battle-scoreboard-grid td.battleLevel,.battle-scoreboard-grid td.kills{color:#0f0}
+.battle-scoreboard-grid td.deaths{color:#ff0}.battle-scoreboard-grid td.assists{color:#f00}
+.battle-scoreboard-room{margin:0;font:bold 14px Tahoma,Arial,sans-serif}
