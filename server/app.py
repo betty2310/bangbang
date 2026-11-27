@@ -218,7 +218,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(400,dict(success=False,message=str(exc)))
         if path == "/api/login":
             payload = self._read_json()
-            result = STORE.login(str(payload.get("username") or ""), str(payload.get("password") or ""))
+            result = STORE.login(str(payload.get("username") or ""), str(payload.get("password") or ""),
+                                 create=payload.get("create", True) is not False)
             if result.get("success"):
                 cookie = result.pop("cookie")
                 return self._json(200, result, set_cookie=cookie)

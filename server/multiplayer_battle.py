@@ -230,11 +230,18 @@ class BattleService:
                             try:
                                 self._persist_many(dirty)
                                 for match in dirty:self._publish_committed(match)
-                            except Exception as exc:
+                            except Exception:
+                                # One room's bad snapshot must not freeze every
+                                # shared room: retry each alone (the batch was
+                                # rolled back) and mark only the ones that fail.
                                 for match in dirty:
-                                    if not match.error:log.exception('Shared room batch checkpoint failed')
-                                    match.error=str(exc)
-                                    self._publish_status(match)
+                                    try:
+                                        self._persist_many([match])
+                                        self._publish_committed(match)
+                                    except Exception as exc:
+                                        if not match.error:log.exception('Shared room %s checkpoint failed',match.room_id)
+                                        match.error=str(exc)
+                                        self._publish_status(match)
                         for match in tuple(self.matches.values()):
                             if not match.error and not match.dirty:
                                 try:self._flush_resyncs(match)

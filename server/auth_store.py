@@ -25,7 +25,7 @@ class Store:
         db.execute('INSERT INTO sessions VALUES (?,?,?,?)',(token,username,cookie,now+3600))
         return token,cookie
 
-    def login(self, username, password):
+    def login(self, username, password, create=True):
         username = username.strip()
         # Explicit local test account requested by the owner. It still has a
         # stored salted password and follows the same session/identity checks.
@@ -37,6 +37,11 @@ class Store:
             if blocked(db, username):
                 return {'success':False,'message':'Tài khoản đã bị xóa. Liên hệ quản trị local.'}
             user = db.execute('SELECT salt,pw FROM users WHERE username=?',(username,)).fetchone()
+            if user is None and not create:
+                # The HTML5 client asks the player first, so a typo or a
+                # different letter case does not open an empty new account.
+                return {'success':False,'code':'unknown_user',
+                        'message':'Tài khoản chưa tồn tại.'}
             if user is None:
                 salt = secrets.token_hex(8)
                 db.execute('INSERT INTO users VALUES (?,?,?,?)',

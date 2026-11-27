@@ -937,14 +937,21 @@ class RoomHub:
         for ident, reservation in list(self._reservations.items()):
             if now - reservation['created'] > 30:
                 self.release_rank_group(ident)
-        for room in self._rooms.values():
+        for room in list(self._rooms.values()):
             if room['phase'] not in ('selecting', 'battle'):
                 continue
-            for seat in self._human_seats(room):
+            seats = self._human_seats(room)
+            for seat in seats:
                 if (not seat['connected'] and seat['disconnected_at'] is not None
                         and not seat['grace_reported'] and now - seat['disconnected_at'] >= self.reconnect_grace):
                     seat['grace_reported'] = True
                     self._broadcast(room, 'peer_grace_expired', account_id=seat['account_id'])
+            # Only a connected peer's GATE acts on the grace event. When every
+            # human is gone past grace nobody would, so the room and their
+            # memberships leaked and a later login got a stale battle exit.
+            if seats and all(not seat['connected'] and seat['grace_reported'] for seat in seats):
+                for seat in seats:
+                    self._leave(seat['account_id'], room, reason='disconnected')
 
     def _snapshot(self, peer, request_id='', action='status', ok=True, error=None):
         profile = peer['profile_id']

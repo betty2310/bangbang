@@ -192,7 +192,15 @@ export class LobbyConnection {
     this.state = this.emptyState();
     this.phase('web', 'Đang xác thực tài khoản…');
     let result;
-    try { result = await webRequest('/api/login', {username, password}); }
+    try {
+      result = await webRequest('/api/login', {username, password, create: false});
+      // Ask before creating: a typo or another letter case would otherwise
+      // open an empty account and look like lost progress.
+      if (result.code === 'unknown_user' && generation === this.generation
+          && globalThis.confirm?.(`Tài khoản "${username}" chưa tồn tại. Tạo tài khoản mới với tên này?`)) {
+        result = await webRequest('/api/login', {username, password, create: true});
+      }
+    }
     catch (error) {
       if (generation === this.generation) this.phase('error', error.message);
       return false;
@@ -298,9 +306,15 @@ export class LobbyConnection {
       this.phase('ready', 'Đã vào sảnh trên server hiện hành.');
       this.heartbeat = setInterval(() => {
         if (generation !== this.generation || this.state.phase !== 'ready') return;
-        if (performance.now() - gate.lastReceived > 45000) { this.recover(new Error('Mất phản hồi từ server.')); return; }
+        // Judge silence from the last unanswered tick, not the timer period:
+        // hidden tabs run this interval only about once a minute, which made
+        // a healthy lobby look dead and forced a reconnect every few minutes.
+        if (gate.lastReceived < this.pingSentAt && performance.now() - this.pingSentAt > 45000) {
+          this.recover(new Error('Mất phản hồi từ server.')); return;
+        }
         try {
-          this.pingSentAt = performance.now();
+          // Keep the oldest unanswered send time so silence can reach 45 s.
+          if (!this.pingSentAt) this.pingSentAt = performance.now();
           gate.send(encodeTick());
           chat.send(encodeChatHeartbeat());
         }
@@ -323,6 +337,11 @@ export class LobbyConnection {
     this.phase('reconnecting', 'Kết nối bị gián đoạn. Đang thử lại…');
     let generation = ++this.generation;
     await this.closeChannels();
+    // After a network drop the server keeps the old connection's character
+    // lock until its idle timeout (90 s) and refuses the new bind by closing
+    // the socket. Keep retrying for that long (an expired web session still
+    // stops at once) instead of giving up after three quick attempts.
+    const lockDeadline = performance.now() + 100000;
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       if (generation !== this.generation) return;
       this.reconnectAttempt = attempt;
@@ -335,6 +354,11 @@ export class LobbyConnection {
       generation = nextGeneration;
       if (ok) return;
       if (this.state.message.includes('Phiên web')) return;
+      if (attempt === 3 && performance.now() < lockDeadline) {
+        this.phase('reconnecting', 'Đang chờ server đóng kết nối cũ…');
+        await sleep(5000);
+        attempt = 2;
+      }
     }
     if (generation === this.generation) this.phase('error', `Không thể kết nối lại sau 3 lần: ${error.message}`);
   }
