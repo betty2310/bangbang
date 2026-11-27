@@ -76,18 +76,27 @@ class TransformerActions(TankActions):
     def on_bullet_hit(self,flight,target,now):
         if flight['template']!=324201:
             return []
+        return self._e_burst(flight,target.position_at(now),now)
+
+    def _e_burst(self,flight,pos,now):
         packets = []
-        pos = target.position_at(now)
         for enemy in list(self.arena.actors.values()):
             if enemy.alive and enemy.camp!=self.camp and math.dist(pos,enemy.position_at(now))<=144:
                 packets.extend(self._hit(enemy,1,flight['power'],flight['source_generation'],now))
         return packets
 
     def _flight(self,flight,now):
-        if flight['template']!=324401:
-            return super()._flight(flight,now)
         start = point_at(flight['start'],flight['end'],(flight['previous']-flight['begin'])/(flight['finish']-flight['begin']))
         end = point_at(flight['start'],flight['end'],min(1,(now-flight['begin'])/(flight['finish']-flight['begin'])))
+        if flight['template']==324201 and now>=flight['finish'] and not any(
+                target.alive and target.camp!=self.camp and self.projectile_targetable(flight,target,now)
+                and actor_contact(start,end,target,flight['previous'],now) is not None
+                for target in list(self.arena.actors.values())):
+            # E is a REACH shot (fCondition 2): with no enemy in its path it
+            # bursts at the aimed point instead of silently expiring there.
+            return self._e_burst(flight,flight['end'],now)+[scene(blown_bullets=(struct.pack('<I',flight['id']),))]
+        if flight['template']!=324401:
+            return super()._flight(flight,now)
         contacts = []
         for target in list(self.arena.actors.values()):
             key = target.id,target.generation
@@ -122,8 +131,11 @@ class TransformerActions(TankActions):
                 packets.append(packet)
                 self._queue(now+1000,'transformer_beam',cast)
             else:
-                packets.extend(self.shoot(SLOTS[slot],start,cast['dest'],now,D(0),
-                                          school='energy',through_walls=True,power=cast['power']))
+                # E flies to the aimed point (at most its 720 fly range); R
+                # keeps its full-length piercing beam.
+                reach = D(str(min(1,math.dist(start,cast['dest'])/720))) if slot==1 else 1
+                packets.extend(self.shoot(SLOTS[slot],start,cast['dest'],now,D(0),school='energy',
+                                          through_walls=True,power=cast['power'],range_multiplier=reach))
             return packets+self.sync_speed(now)
         if kind=='transformer_beam':
             cast, = data

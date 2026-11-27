@@ -12,6 +12,10 @@ export function nativeSkillPreview(skill,from,to) {
   const result={from,to,range,maxRing:distance>range,shape:null,heading};
   if(![0,1,10,11].includes(target))return result;
   if(type===0&&target===0)result.shape={kind:'circle',radius};
+  // A range-limited point skill lands its iSelectRange area on the aimed
+  // point (Transformer E/Space, grenades, traps), so preview it there.
+  else if(type===0&&target===1&&radius>0&&Number(skill.iRangeLimit)===1)
+    result.shape={kind:'circle',radius,x:to.x-from.x,y:to.y-from.y};
   else if(type===3)result.shape={kind:'asset',asset:'select_arrow',x:from.x,y:from.y,rotation:heading+Math.PI/2,
     scaleX:param>0&&radius>0?param/48:1,scaleY:param>0&&radius>0?radius/165:Math.min(range,Math.max(165,distance))/165};
   else if(type===1||type===5)result.shape={kind:'asset',asset:param?'select_rect':'select_arrow',x:from.x,y:from.y,
@@ -54,7 +58,7 @@ export function drawNativeTargeting(view,state,now) {
   c.save();c.translate(origin.x,origin.y);c.scale(zoom,zoom);
   if(warning||hover||value.maxRing){c.strokeStyle=warning?'#ff0000':'#02f0ff';c.lineWidth=2;c.beginPath();c.arc(0,0,value.range,0,Math.PI*2);c.stroke();}
   const shape=warning?null:value.shape;
-  if(shape?.kind==='circle'){c.fillStyle=hover?'rgba(2,240,255,.3)':'rgba(255,0,0,.3)';c.beginPath();c.arc(0,0,shape.radius,0,Math.PI*2);c.fill();}
+  if(shape?.kind==='circle'){c.fillStyle=hover?'rgba(2,240,255,.3)':'rgba(255,0,0,.3)';c.beginPath();c.arc(shape.x||0,shape.y||0,shape.radius,0,Math.PI*2);c.fill();}
   if(shape?.kind==='sector'){
     c.rotate(shape.rotation);c.beginPath();c.moveTo(0,36);
     for(let i=0;i<shape.angle;i++){const a=((180-shape.angle)/2+i)*Math.PI/180;c.lineTo(shape.radius*Math.cos(a),shape.radius*Math.sin(a)+36);}
