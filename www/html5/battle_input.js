@@ -3,6 +3,7 @@ import {cooldownView, nativeControlFlags, visualPosition} from './combat_state.j
 import {selectionMode, SELECT, KNOWN_SELECT_MASK, AI_NPC_SHADOW, AI_NPC_TANK,
   nativeTemplateId, isNativeCopyTarget, canCastOnSelf, castPolicy, targetBuffsAllowed,
   cannonAngleTo, turnCannon, projectChannelAim} from './m6_control_contract.js';
+import {OUT_OF_RANGE_APPROACH, RANGE_EDGE_MARGIN, clampToRange, outOfRangePreference} from './m87_out_of_range.js';
 
 // Source: EightDirectionManager.initDirEmum; opposite directions are NONE.
 const DIRECTIONS = Object.freeze({1: 3, 2: 7, 4: 5, 5: 4, 6: 6, 8: 1, 9: 2, 10: 0});
@@ -11,6 +12,15 @@ const MOVEMENT = Object.freeze({KeyD: 1, ArrowRight: 1, KeyA: 2, ArrowLeft: 2,
 const ALLOWED_SLOTS = new Set([0, 1, 2, 4, 10]);
 const AI_NPC_OBJECT_TYPE = 5; // GAME_OBJECT_TYPE.ZUOBJ_AINPC; not a template ID.
 const RANGE_FEEDBACK_MS = 900;
+// A walk toward an out-of-range point stops when it gets no closer for this
+// long, for example against a wall the 8-direction step cannot pass.
+const APPROACH_STALL_MS = 1500;
+
+/** The MOVE_DIRECTIONS index nearest to the from->to heading. */
+export function directionToward(from, to) {
+  const octant = Math.round(Math.atan2(to.y - from.y, to.x - from.x) / (Math.PI / 4));
+  return ((octant + 8) % 8 + 3) % 8;
+}
 
 function keyCode(event) {
   if (event.code) return event.code;
@@ -50,12 +60,13 @@ export function basicFireDestination(position, aim, skill) {
  */
 export class BattleInput {
   constructor({canvas, client, worldPoint, getGeometry, getTarget = null,
-    onMessage = () => {}, now = () => performance.now()}) {
+    onMessage = () => {}, now = () => performance.now(), getOutOfRangeMode = outOfRangePreference}) {
     if (!canvas?.addEventListener || !client || typeof worldPoint !== 'function'
         || typeof getGeometry !== 'function') throw new TypeError('Battle input requires a canvas, client and geometry');
     this.canvas = canvas; this.client = client; this.worldPoint = worldPoint;
     this.getGeometry = getGeometry; this.getTarget = getTarget;
-    this.onMessage = onMessage; this.now = now;
+    this.onMessage = onMessage; this.now = now; this.getOutOfRangeMode = getOutOfRangeMode;
+    this.approach = null;
     this.document = canvas.ownerDocument ?? globalThis.document;
     this.window = this.document?.defaultView ?? globalThis.window;
     this.active = false; this.aim = null; this.pointerClient = null; this.lastMapAim = null;
@@ -161,7 +172,7 @@ export class BattleInput {
 
   releaseAll(reason = 'released') {
     this.keys.clear(); this.heldFire = false; this.pointerId = null; this.fireKey=null;
-    this.selectedSlot=0;this.selectedEntry=null;
+    this.selectedSlot=0;this.selectedEntry=null;this.approach=null;
     this.targetId = 0; this.active = false; this.lastReason = reason;
     this.portraitAccountId = null;
     this.hoveredSkill = null; this.rangeFeedback = null;
@@ -527,13 +538,21 @@ export class BattleInput {
           destination = basicFireDestination(from, aim, {fCondition: 1});
         }
       } else {
-        const distance = Math.hypot(aim.x - from.x, aim.y - from.y);
-        outsideRange = Number(skill.iRange) > 0 && distance > Number(skill.iRange);
-        if (Number(skill.iRangeLimit) && distance > Number(skill.iRange)) {
+        const range = Number(skill.iRange) || 0;
+        let point = aim;
+        // Skills follow the player's out-of-range choice. Basic fire (slot 0)
+        // keeps its native direction-only request.
+        if (slot && range > 0 && Math.hypot(aim.x - from.x, aim.y - from.y) > range) {
+          if (this.getOutOfRangeMode() === OUT_OF_RANGE_APPROACH) return this.startApproach(slot, entry, aim, now);
+          point = clampToRange(from, aim, range);
+        }
+        const distance = Math.hypot(point.x - from.x, point.y - from.y);
+        outsideRange = range > 0 && distance > range;
+        if (Number(skill.iRangeLimit) && distance > range) {
           this.showRangeFeedback(slot, entry, now);
           return this.reject('range', 'Điểm chọn nằm ngoài tầm chiêu.', quiet);
         }
-        destination = basicFireDestination(from, aim, skill);
+        destination = basicFireDestination(from, point, skill);
       }
       if (!validPoint(destination, geometry)) return this.reject('bounds', 'Điểm chọn nằm ngoài bản đồ.', quiet);
     }
@@ -544,9 +563,36 @@ export class BattleInput {
     if (outsideRange) this.showRangeFeedback(slot, entry, now);
     else if (slot) this.rangeFeedback = null;
     if (slot === 0) this.lastBasicRequestAt = now;
+    else this.approach = null; // A newer skill cast replaces a pending walk.
     this.lastAction = {slot, skillId: entry.skillId, targetId, x, y, at: now};
     this.lastReason = null;
     return true;
+  }
+
+  /** Remember the cast and walk toward its point; tick() casts it once the
+   * point is in range. The held fire that started it must not keep firing. */
+  startApproach(slot, entry, point, now) {
+    this.approach = {slot, skillId: entry.skillId, point: {x: point.x, y: point.y},
+      bestDistance: Infinity, progressAt: now};
+    this.selectedSlot = 0; this.selectedEntry = null;
+    this.heldFire = false; this.fireKey = null;
+    this.rangeFeedback = null; this.lastReason = null;
+    return true;
+  }
+
+  advanceApproach(current, now) {
+    const approach = this.approach;
+    const entry = current.state.skills?.[String(current.self.objectId)]?.[String(approach.slot)];
+    const range = Number(current.geometry.skillCatalog?.[String(entry?.skillId)]?.iRange) || 0;
+    if (!entry || entry.skillId !== approach.skillId || !(range > 0)) { this.approach = null; return; }
+    const from = visualPosition(current.self, now);
+    const distance = Math.hypot(approach.point.x - from.x, approach.point.y - from.y);
+    if (distance <= range - RANGE_EDGE_MARGIN) { this.approach = null; this.sendCast(approach.slot, now, false, approach.point); return; }
+    if (distance < approach.bestDistance - 1) { approach.bestDistance = distance; approach.progressAt = now; }
+    else if (now - approach.progressAt > APPROACH_STALL_MS) {
+      this.approach = null; this.onMessage('Không đi tới được tầm chiêu.'); return;
+    }
+    this.client.move(directionToward(from, approach.point), current.geometry, now);
   }
 
   // Public strict-pointer cast, also useful for explicit canvas actions.
@@ -626,7 +672,9 @@ export class BattleInput {
     this.refreshTarget(current, now);
     this.updateChannel(current, now, true);
     const direction = this.direction();
-    if (direction !== 8) this.client.move(direction, current.geometry, now);
+    // Manual movement always wins and cancels a walk-to-cast.
+    if (direction !== 8) { this.approach = null; this.client.move(direction, current.geometry, now); }
+    else if (this.approach) this.advanceApproach(current, now);
     if (this.heldFire) this.primaryCast(now);
     else if(this.autoFire&&!this.selectedSlot)this.sendCast(0,now,true);
   }
@@ -637,6 +685,8 @@ export class BattleInput {
       lastMapAim: this.lastMapAim ? Object.freeze({...this.lastMapAim}) : null,
       hoveredSkill: this.hoveredSkill ? Object.freeze({...this.hoveredSkill}) : null,
       rangeFeedback: this.rangeFeedback ? Object.freeze({...this.rangeFeedback}) : null,
+      approach: this.approach ? Object.freeze({slot: this.approach.slot, skillId: this.approach.skillId,
+        point: Object.freeze({...this.approach.point})}) : null,
       keys: Object.freeze([...this.keys]), direction: this.direction(), heldFire: this.heldFire, autoFire:this.autoFire,
       channelActive: !!this.channel,
       channelAim: this.channel?.aim ? Object.freeze({...this.channel.aim}) : null,

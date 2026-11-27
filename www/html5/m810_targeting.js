@@ -1,5 +1,7 @@
 import {visualPosition} from './combat_state.js';
 import {resourceSequence} from './battle_effects.js';
+import {selectionMode} from './m6_control_contract.js';
+import {OUT_OF_RANGE_MAX, clampToRange, outOfRangePreference} from './m87_out_of_range.js';
 
 /** SelfTank.showSkillRange; ranges are presentation metadata, never hit tests. */
 export function nativeSkillPreview(skill,from,to) {
@@ -43,6 +45,9 @@ export function drawNativeTargeting(view,state,now) {
       aim={x:from.x+Math.sin(angle)*range,y:from.y-Math.cos(angle)*range};
     }
   }
+  // Show the selected point skill where "max range" will actually cast it.
+  if(!warning&&!hover&&outOfRangePreference()===OUT_OF_RANGE_MAX&&selectionMode(skill,entry?.skillId)==='point')
+    aim=clampToRange(from,aim,Number(skill.iRange)||0);
   const value=nativeSkillPreview(skill,from,aim);
   if(!value)return;
   const c=view.context,origin=view.screenPoint(value.from.x,value.from.y),zoom=view.camera.zoom;

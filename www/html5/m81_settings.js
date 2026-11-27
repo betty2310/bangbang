@@ -4,6 +4,7 @@ import {rendererPreference, saveRendererPreference} from './sprite_surface.js';
 import {nativeEventKey,quickcastSlots,DEFAULT_QUICKCAST_SLOTS} from './m81_input_options.js';
 import {M85_SETTINGS_ASSETS} from './m85_settings_assets.js';
 import {nativeMenuFilters} from './m83_chrome.js';
+import {OUT_OF_RANGE_CHOICES,outOfRangePreference,saveOutOfRangePreference} from './m87_out_of_range.js';
 
 let settingsFilterSequence=0;
 
@@ -315,6 +316,17 @@ export class M81Settings {
       if(!supported){key.classList.add('m85-settings-unavailable');key.title=`${setting.label}: chức năng chưa mở`;}
       body.append(key);
     }
+    // A browser preference like graphics and audio: it saves on change and
+    // never joins the server draft or the OK button's unsaved state.
+    body.append(position(element('span','Chiêu ngoài tầm','m85-settings-row-label'),30,336,124,22));
+    const outOfRange=selectInput(OUT_OF_RANGE_CHOICES,outOfRangePreference(),'Khi chọn điểm ngoài tầm chiêu');
+    outOfRange.dataset.testid='m87-out-of-range';outOfRange.className='m87-settings-select';outOfRange.disabled=this.pending;
+    outOfRange.title='Dùng ở tầm xa nhất: chiêu bay hết tầm theo hướng chuột. Tự đi tới rồi dùng: xe tự chạy tới khi điểm chọn vào tầm rồi mới dùng chiêu; bấm phím di chuyển để hủy.';
+    outOfRange.addEventListener('change',()=>{
+      try{saveOutOfRangePreference(outOfRange.value);this.notice='Đã lưu lựa chọn tầm chiêu.';}catch(error){this.notice=error.message;}
+      this.render();
+    });
+    body.append(position(outOfRange,156,332,180,26));
     QUICKCAST_SLOTS.forEach((slot,index)=>body.append(this.nativeCheck(`Thi triển nhanh ${SETTINGS_KEYS[index].label}`,this.draft.options.skillSlot.includes(slot),364,[131,155,180,204][index],enabled=>{
       this.draft.options.skillSlot=toggleQuickcast(this.draft.options.skillSlot,slot,enabled);this.notice='';
     },{disabled:!this.mutable||!this.supportedQuickcast.includes(slot),testId:`m85-quick-${slot}`})));
@@ -365,7 +377,7 @@ export class M81Settings {
   }
   render(){
     if(this.disposed||!this.content)return;
-    const renderKey=JSON.stringify([this.tab,this.draft,this.pending,this.leaving,this.notice,this.mutable,this.changed,this.captureAction,this.supportedActions,this.supportedQuickcast,this.getBattleView()?.roboSoundWanted,this.menuAudio?.preferences]);
+    const renderKey=JSON.stringify([this.tab,this.draft,this.pending,this.leaving,this.notice,this.mutable,this.changed,this.captureAction,this.supportedActions,this.supportedQuickcast,this.getBattleView()?.roboSoundWanted,this.menuAudio?.preferences,outOfRangePreference()]);
     if(renderKey===this.lastRenderKey)return;this.lastRenderKey=renderKey;
     const active=this.content.contains(document.activeElement)?document.activeElement:null;
     const focusKey=active?.dataset?.focusKey||active?.dataset?.testid;
