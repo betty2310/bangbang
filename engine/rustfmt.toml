@@ -1,0 +1,2 @@
+# Long lines keep one decimal or float expression on one line, next to the Python line it follows.
+max_width = 120

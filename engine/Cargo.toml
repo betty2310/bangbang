@@ -1,0 +1,32 @@
+[package]
+name = "bb_engine"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+description = "BangBang battle engine in Rust. Each part must give the same results as the Python server code it replaces."
+publish = false
+
+[lib]
+name = "bb_engine"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# One feature per part, so that a part builds and is checked alone.
+default = ["python", "rng", "events", "decimal", "combat_math", "geometry", "protocol", "tables"]
+python = ["dep:pyo3"]
+rng = []
+events = []
+decimal = ["dep:num-bigint", "dep:num-integer", "dep:num-traits"]
+combat_math = ["decimal"]
+geometry = []
+protocol = []
+tables = []
+
+[dependencies]
+pyo3 = { version = "0.30.1", optional = true, features = ["abi3-py310", "extension-module"] }
+num-bigint = { version = "0.5.1", optional = true }
+num-integer = { version = "0.1.47", optional = true }
+num-traits = { version = "0.2.19", optional = true }
+
+[profile.release]
+opt-level = 3
