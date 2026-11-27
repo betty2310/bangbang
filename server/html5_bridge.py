@@ -667,6 +667,9 @@ def handle_websocket(handler, *, session, store):
         handler.protocol_version = previous
     handler.close_connection = True
     handler.connection.settimeout(CLIENT_IDLE_TIMEOUT)
+    # Without this, Nagle holds a small reply until the previous one is ACKed
+    # (up to 40 ms on loopback delayed ACK), which players see as ping spikes.
+    handler.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
     write_lock = threading.Lock()
     closed = threading.Event()
     close_sent = False
@@ -725,6 +728,7 @@ def handle_websocket(handler, *, session, store):
     thread = threading.Thread(target=from_native, name="bb-html5-" + role.lower(), daemon=True)
     thread.start()
     fragment = None
+    next_check = time.monotonic() + SESSION_CHECK_INTERVAL
     try:
         while not closed.is_set():
             final, opcode, payload = _read_ws(handler.rfile)
@@ -754,8 +758,13 @@ def handle_websocket(handler, *, session, store):
                 if not final:
                     continue
                 payload, fragment = bytes(fragment), None
-            if not lease.active():
-                raise WebSocketError("Web session expired", 1008)
+            # A SQLite check on every input frame added 3-14 ms per message in
+            # battle. Check on the same interval as the native direction instead.
+            now = time.monotonic()
+            if now >= next_check:
+                if not lease.active():
+                    raise WebSocketError("Web session expired", 1008)
+                next_check = now + SESSION_CHECK_INTERVAL
             for frame in guard.feed(payload):
                 native.sendall(frame)
     except WebSocketError as exc:

@@ -4,6 +4,11 @@ import {encodeVersion, encodeLogin, encodeBind, encodeEnter, encodeReady,
 import {decodePacket} from './protocol_m8.js';
 
 const PHASE_TIMEOUT = 12000;
+// The displayed ping is the median of recent C61 -> S1003 round trips. One
+// sample every 15 s showed any single main-thread stall as the ping for 15 s.
+const PING_INTERVAL = 3000;
+const PING_SAMPLES = 5;
+const CHAT_HEARTBEAT_EVERY = 5; // CHAT only needs C60 about every 15 s.
 const CHAR_PACKETS = [1005, 1503, 1016, 1955, 1050, 1029, 1028, 1047, 1036];
 const GARAGE_PACKETS = [1100, 1455, 1454, 1045, 1023, 1150, 1724];
 const CONTAINER_IDS = [0, 2, 3, 4, 6, 7, 9, 10];
@@ -137,6 +142,7 @@ export class LobbyConnection {
     this.generation = 0;
     this.channels = [];
     this.reconnectAttempt = 0;
+    this.pingSamples = [];
     this.state = this.emptyState();
   }
 
@@ -179,7 +185,11 @@ export class LobbyConnection {
       s.containers[key] = {count: packet.items?.length ?? packet.count ?? 0};
     }
     if (packet.msgId === 1003 && this.pingSentAt) {
-      s.latencyMs = Math.round(performance.now() - this.pingSentAt);
+      const samples = this.pingSamples;
+      samples.push(performance.now() - this.pingSentAt);
+      if (samples.length > PING_SAMPLES) samples.shift();
+      const sorted = [...samples].sort((a, b) => a - b);
+      s.latencyMs = Math.round(sorted[sorted.length >> 1]);
       this.pingSentAt = 0;
     }
     this.update();
@@ -304,6 +314,7 @@ export class LobbyConnection {
       this.reconnectAttempt = 0;
       this.state.reconnectAttempt = 0;
       this.phase('ready', 'Đã vào sảnh trên server hiện hành.');
+      let beats = 0;
       this.heartbeat = setInterval(() => {
         if (generation !== this.generation || this.state.phase !== 'ready') return;
         // Judge silence from the last unanswered tick, not the timer period:
@@ -316,10 +327,10 @@ export class LobbyConnection {
           // Keep the oldest unanswered send time so silence can reach 45 s.
           if (!this.pingSentAt) this.pingSentAt = performance.now();
           gate.send(encodeTick());
-          chat.send(encodeChatHeartbeat());
+          if (++beats % CHAT_HEARTBEAT_EVERY === 0) chat.send(encodeChatHeartbeat());
         }
         catch (error) { this.recover(error); }
-      }, 15000);
+      }, PING_INTERVAL);
       this.pingSentAt = performance.now(); gate.send(encodeTick());
       chat.send(encodeChatHeartbeat());
       return true;
@@ -371,6 +382,7 @@ export class LobbyConnection {
     this.gate = null;
     Object.assign(this.state.stages, {auth: false, gate: false, lobby: false, chat: false});
     this.state.latencyMs = null;
+    this.pingSamples = [];
     await Promise.all(channels.map(channel => channel.close()));
   }
 
