@@ -6,7 +6,7 @@ export const DEATH_MAPS=Object.freeze([
 export const isDeathMap=id=>DEATH_MAPS.some(row=>row.mapId===Number(id));
 
 export async function loadDeathCatalog(url='./m811_death_catalog.json') {
-  const response=await fetch(url,{cache:'no-store'});
+  const response=await fetch(url,{cache:'no-cache'});
   if(!response.ok)throw new Error('Không tải được tài nguyên Sinh Tử.');
   return response.json();
 }

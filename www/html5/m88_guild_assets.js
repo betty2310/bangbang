@@ -1,6 +1,6 @@
 /** Additional native Guild art. No gameplay values or ownership are created. */
 export async function loadNativeGuildCatalog(url) {
-  const response = await fetch(url, {cache: 'no-store'});
+  const response = await fetch(url, {cache: 'no-cache'});
   if (!response.ok) throw new Error('Không tải được tài nguyên kỹ năng Guild.');
   const bytes = await response.arrayBuffer();
   const sha256 = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]

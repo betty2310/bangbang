@@ -57,7 +57,7 @@ export function validateWorldBossCatalog(extra,baseSha256){
 export async function loadWorldBossCatalog(url='./m81330_worldboss_catalog.json',{refresh=false}={}){
   if(refresh)loads.delete(url);
   if(!loads.has(url))loads.set(url,(async()=>{
-    const response=await fetch(url,{cache:'no-store'});
+    const response=await fetch(url,{cache:'no-cache'});
     if(!response.ok)throw new Error('Không tải được tài nguyên Boss Thế Giới.');
     const bytes=await response.arrayBuffer();
     const sha256=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(v=>v.toString(16).padStart(2,'0')).join('');

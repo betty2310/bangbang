@@ -40,7 +40,7 @@ export const battleObjectiveText=(id,room=null)=>{
 };
 
 export async function loadModeCatalog(url='./m810_modes_catalog.json') {
-  const response=await fetch(url,{cache:'no-store'});
+  const response=await fetch(url,{cache:'no-cache'});
   if(!response.ok)throw new Error('Không tải được tài nguyên các chế độ chiến đấu.');
   return response.json();
 }

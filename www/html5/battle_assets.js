@@ -11,7 +11,7 @@ export class BattleAssets {
   async loadCatalog({refresh = false} = {}) {
     if (refresh) { this.catalogGeneration += 1; this.catalogPromise = null; }
     const generation = this.catalogGeneration;
-    if (!this.catalogPromise) this.catalogPromise = fetch(this.catalogUrl, {cache: 'no-store'})
+    if (!this.catalogPromise) this.catalogPromise = fetch(this.catalogUrl, {cache: 'no-cache'})
       .then(response => {
         if (!response.ok) throw new Error('Không tải được danh mục tài nguyên trận.');
         return response.json();

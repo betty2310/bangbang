@@ -17,7 +17,7 @@ export class M82MenuAudio {
     this.onVisibility=()=>{this.sync();if(globalThis.document?.hidden)this.stopEffects();};
     host?.addEventListener('pointerdown',this.onGesture,{capture:true});host?.addEventListener('keydown',this.onGesture,{capture:true});host?.addEventListener('click',this.onClick,{capture:true});
     globalThis.document?.addEventListener('visibilitychange',this.onVisibility);
-    this.ready=typeof globalThis.document==='undefined'?Promise.resolve():fetch('./m82_audio_catalog.json',{cache:'no-store'}).then(async response=>{
+    this.ready=typeof globalThis.document==='undefined'?Promise.resolve():fetch('./m82_audio_catalog.json',{cache:'no-cache'}).then(async response=>{
       if(!response.ok)throw new Error('Audio catalog unavailable');this.catalog=await response.json();if(!this.disposed)this.sync();
     }).catch(()=>{this.stats.missing++;});
   }

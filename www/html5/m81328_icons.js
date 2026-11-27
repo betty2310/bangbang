@@ -6,7 +6,7 @@ const hex=value=>/^[a-f0-9]{64}$/.test(value||'');
 export async function loadM81328Icons(url='./m81328_icons_catalog.json',{refresh=false}={}){
   if(refresh)loads.delete(url);
   if(!loads.has(url))loads.set(url,(async()=>{
-    const response=await fetch(url,{cache:'no-store'});
+    const response=await fetch(url,{cache:'no-cache'});
     if(!response.ok)throw new Error('Không tải được danh mục icon gốc bổ sung.');
     const bytes=await response.arrayBuffer();
     const sha256=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))]

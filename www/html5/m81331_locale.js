@@ -9,7 +9,7 @@ const sourceNames=new WeakMap();
 export async function loadM81331Locale(url='./m81331_locale_catalog.json',{refresh=false}={}){
   if(refresh)loads.delete(url);
   if(!loads.has(url))loads.set(url,(async()=>{
-    const response=await fetch(url,{cache:'no-store'});
+    const response=await fetch(url,{cache:'no-cache'});
     if(!response.ok)throw new Error('Không tải được bản dịch tiếng Việt M31.');
     const value=await response.json();
     if(value?.schemaVersion!==1||value.locale!=='vi-VN'||!value.translations||!value.scoped)

@@ -3,7 +3,7 @@
 let pending;
 export async function loadPvePresentation(assetCatalogSha256){
   if(!pending)pending=(async()=>{
-    const response=await fetch('./m81314_presentation_catalog.json',{cache:'no-store'});
+    const response=await fetch('./m81314_presentation_catalog.json',{cache:'no-cache'});
     if(!response.ok)throw new Error('Không tải được danh mục icon và skin bổ sung.');
     const bytes=await response.arrayBuffer();
     const sha256=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))]

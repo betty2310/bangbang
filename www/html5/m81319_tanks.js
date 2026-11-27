@@ -18,7 +18,7 @@ const visualFields=new Set(['resources','body','cannon','engine','rendererBindin
 export async function loadM81319Tanks(url='./m81319_tanks_catalog.json',{refresh=false}={}){
   if(refresh)loads.delete(url);
   if(!loads.has(url))loads.set(url,(async()=>{
-    const response=await fetch(url,{cache:'no-store'});
+    const response=await fetch(url,{cache:'no-cache'});
     if(!response.ok)throw new Error('Không tải được tài nguyên ba tank bổ sung.');
     const bytes=await response.arrayBuffer();
     const sha256=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))]

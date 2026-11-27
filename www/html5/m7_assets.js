@@ -90,7 +90,7 @@ export class M7Assets extends M6Assets {
       const files = ['m71_kill_banner_catalog.json', 'm71_skill_name_catalog.json',
         'm72_status_catalog.json', 'm72_buff_texts.json'];
       const values = await Promise.all(files.map(async file => {
-        const response = await fetch(`./${file}`, {cache: 'no-store'});
+        const response = await fetch(`./${file}`, {cache: 'no-cache'});
         if (!response.ok) throw new Error('Không tải được phần hiển thị bổ sung cho Robo.');
         const bytes = await response.arrayBuffer();
         this.roboExtensionHashes[file] = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
@@ -105,7 +105,7 @@ export class M7Assets extends M6Assets {
 
   async loadRoboCatalog() {
     if (!this.roboCatalogTask) this.roboCatalogTask = (async () => {
-      const response = await fetch('./m7_robo_ui_catalog.json', {cache: 'no-store'});
+      const response = await fetch('./m7_robo_ui_catalog.json', {cache: 'no-cache'});
       if (!response.ok) throw new Error('Không tải được tài nguyên giao diện Robo.');
       const bytes = await response.arrayBuffer();
       this.roboCatalogSha256 = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
@@ -299,7 +299,7 @@ export class M7Assets extends M6Assets {
     let pveBossCatalog = null;
     if (Number(scene.roomType) === 4 && isPveMap(scene.mapId) || isWorldBossScene(scene)) {
       if (!this.pveBossCatalogTask) this.pveBossCatalogTask = (async () => {
-        const response = await fetch('./m81315_pve_hud_catalog.json', {cache: 'no-store'});
+        const response = await fetch('./m81315_pve_hud_catalog.json', {cache: 'no-cache'});
         if (!response.ok) throw new Error('Không tải được thanh HP boss PvE gốc.');
         const value = await response.json();
         if (value.schemaVersion !== 1 || value.scope !== 'native-solo-pve-boss-hud'

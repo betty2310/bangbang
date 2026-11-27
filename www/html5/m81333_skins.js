@@ -22,7 +22,7 @@ export async function m81333ValueSha(value){
 export async function loadM81333Skins(url='./m81333_skins_catalog.json',{refresh=false}={}){
   if(refresh)loads.delete(url);
   if(!loads.has(url))loads.set(url,(async()=>{
-    const response=await fetch(url,{cache:'no-store'});
+    const response=await fetch(url,{cache:'no-cache'});
     if(!response.ok)fail('không tải được danh mục bổ sung');
     const bytes=await response.arrayBuffer(),sha256=await bytesSha(bytes);
     if(sha256!==M81333_SKINS_SHA256)fail('hash danh mục bổ sung');

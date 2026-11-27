@@ -321,7 +321,7 @@ export class BattleView {
       this.pveBossHud.reset();
       this.nativeStatuses.clear(); this.nativeSpeedTrails.clear(); this.nativeCannons.clear();
       this.error = null; this.resultSeen = null; this.animationStart = now;
-      this.postmatch.reset(); this.resultViewport = null;
+      this.postmatch.reset(); this.postmatch.warmResultArt(); this.resultViewport = null;
       this.spectator.reset(); this.teamHud.clear();
       this.roboCamera.reset(); this.roboWorld.clear(); this.roboHud.clear(); this.roboInputLife = null;
       this.audio.stopAll(); this.shake.reset(); this.linkFrames.clear();

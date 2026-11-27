@@ -16,7 +16,7 @@ export async function prepareM83BattleHalo(store, prepared, scene,
   {catalogUrl = './m83_battle_halo_catalog.json'} = {}) {
   if (!prepared?.supported) return prepared;
   const generation = store.sceneGeneration;
-  const response = await fetch(catalogUrl, {cache: 'no-store', signal: store.abortController?.signal});
+  const response = await fetch(catalogUrl, {cache: 'no-cache', signal: store.abortController?.signal});
   if (!response.ok) throw new Error('Không tải được tài nguyên vòng sáng của tank.');
   const extension = await response.json();
   aborted(store, generation);

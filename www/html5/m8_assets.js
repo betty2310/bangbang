@@ -75,7 +75,7 @@ export class M8UIAssets {
       'm83_presentation_catalog','m83_chrome_catalog','m84_crystal_catalog','m84_panels_catalog','m84_flow_catalog','m85_tank_catalog',
       'm86_loading_catalog','m86_postmatch_catalog','m89_pk_catalog','m810_modes_catalog'];
     const data=await Promise.all(names.map(async name=>{
-      const response=await fetch(`./${name}.json`,{cache:'no-store'});
+      const response=await fetch(`./${name}.json`,{cache:'no-cache'});
       if(!response.ok)throw new Error(`Không tải được giao diện (${name}).`);
       if(name==='m8_garage_catalog'){
         const bytes=await response.arrayBuffer();
@@ -99,7 +99,7 @@ export class M8UIAssets {
     data.push(this.pve);
     const tanks=await loadM81319Tanks();this.m81319Tanks=hydrateM6Catalog(tanks.catalog);this.m81319TanksSha256=tanks.sha256;
     data.push(this.m81319Tanks);
-    const haloResponse=await fetch('./m812_halo_catalog.json',{cache:'no-store'});
+    const haloResponse=await fetch('./m812_halo_catalog.json',{cache:'no-cache'});
     if(!haloResponse.ok)throw new Error('Không tải được giao diện vòng sáng.');
     this.haloPresentation=await haloResponse.json();
     if(this.haloPresentation.schemaVersion!==1)throw new Error('Giao diện vòng sáng không hợp lệ.');

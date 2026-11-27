@@ -91,7 +91,7 @@ export class M81315CompanionFeedback {
   async soundAsset(logical) {
     if (logical !== SOUND_ROOT + 'very_happy.mp3') return this.catalog?.assets?.[logical];
     if (!this.audioCatalog) this.audioCatalog = fetch(new URL('./m82_audio_catalog.json', import.meta.url),
-      {cache: 'no-store', signal: this.abort.signal}).then(response => {
+      {cache: 'no-cache', signal: this.abort.signal}).then(response => {
       if (!response.ok) throw new Error('Không tải được danh mục âm báo gốc.');
       return response.json();
     }).then(value => {

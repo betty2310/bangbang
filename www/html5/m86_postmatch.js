@@ -336,9 +336,13 @@ export class M86Postmatch {
     this.ui=ui;this.catalog=ui?.assets?.postmatchPresentation||null;
     for(const name of ['hud','presentation','garage','resources','panels','ui','chrome','accountPresentation'])
       this.portraits[name]=ui?.assets?.[name];
-    // Decoding starts on scene entry/setup, so a final blow never reveals blank
-    // first frames while a large native title atlas is downloading.
-    this.preload=Promise.all([...Object.values(this.catalog?.assets||{}),...PVE_RESULT_BITMAPS].filter(asset=>asset.width&&asset.height).map(asset=>{
+  }
+  // Decoding starts on battle entry, so a final blow never reveals blank first
+  // frames while a large native title atlas is downloading. Starting it at
+  // setUI made the login screen wait for about 20 MB of result art.
+  warmResultArt() {
+    if(this.preload||!this.catalog)return;
+    this.preload=Promise.all([...Object.values(this.catalog.assets||{}),...PVE_RESULT_BITMAPS].filter(asset=>asset.width&&asset.height).map(asset=>{
       const image=new Image();image.src=asset.url;return image.decode().catch(()=>{});
     }));
   }

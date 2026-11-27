@@ -46,7 +46,7 @@ export async function validateM81335Icons(extra){
 export async function loadM81335Icons(url='./m81335_icons_catalog.json',{refresh=false}={}){
   if(refresh)loads.delete(url);
   if(!loads.has(url))loads.set(url,(async()=>{
-    const response=await fetch(url,{cache:'no-store'});
+    const response=await fetch(url,{cache:'no-cache'});
     if(!response.ok)fail('không tải được danh mục');
     const bytes=await response.arrayBuffer(),sha256=await digest(bytes);
     if(sha256!==M81335_ICONS_SHA256)fail('hash tệp');

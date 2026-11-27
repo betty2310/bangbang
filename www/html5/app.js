@@ -302,7 +302,7 @@ Object.defineProperty(window, 'bbM7', {value: battleDiagnostics, writable: false
 Object.defineProperty(window, 'bbM8', {value: Object.freeze({snapshot: () => ({
   ...client.snapshot(), ui: outsideUI.snapshot(), view: battleView.snapshot(),
 })}), writable: false});
-Promise.all([fetch('./tank_catalog.json', {cache: 'no-store'}), fetch('./m3_asset_catalog.json', {cache: 'no-store'})])
+Promise.all([fetch('./tank_catalog.json', {cache: 'no-cache'}), fetch('./m3_asset_catalog.json', {cache: 'no-cache'})])
   .then(async responses => {
     if (!responses.every(response => response.ok)) throw new Error('Không tải được danh mục hiển thị.');
     [catalog, assets] = await Promise.all(responses.map(response => response.json()));

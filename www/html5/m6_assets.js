@@ -109,7 +109,7 @@ export function mergeLocalPveSupport(catalog, extra, sourceHashes) {
 }
 
 async function loadLocalPveSupport(catalog, sourceHashes) {
-  const response=await fetch('./m81342_local_pve_catalog.json',{cache:'no-store'});
+  const response=await fetch('./m81342_local_pve_catalog.json',{cache:'no-cache'});
   if(!response.ok)throw new Error('Không tải được danh mục quân hỗ trợ PvE.');
   return mergeLocalPveSupport(catalog,await response.json(),sourceHashes);
 }
@@ -178,7 +178,7 @@ export class M6Assets extends BattleAssets {
     const generation = this.catalogGeneration;
     if (!this.catalogPromise) {
       this.catalogPromise = (async () => {
-        const response = await fetch(this.catalogUrl, {cache: 'no-store'});
+        const response = await fetch(this.catalogUrl, {cache: 'no-cache'});
         if (!response.ok) throw new Error('Không tải được danh mục tài nguyên trận.');
         const bytes = await response.arrayBuffer();
         // Hash precisely the bytes this page parses. The runtime audit can
