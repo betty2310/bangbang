@@ -42,6 +42,8 @@ export function routeProgress(route,point) {
   return total?Math.max(0,Math.min(1,at/total)):0;
 }
 
+export const ESCORT_CARTS_TO_WIN=4;
+
 export function modeScoreView(state,catalog,now) {
   const death=deathScoreView(state);if(death)return death;
   const map=catalog.maps?.[String(state.mapId)],objects=Object.values(state.objects||{});
@@ -57,8 +59,10 @@ export function modeScoreView(state,catalog,now) {
       const route=map.bombCarts.find(row=>row.camp===camp)?.route;
       return cart?(cart.dead?'0%':`${Math.floor(routeProgress(route,visualPosition(cart,now))*100)}%`):'—';
     };
-    const camp1=value(1),camp2=value(2);
-    return {style:'home',progress:[parseFloat(camp1)/100,parseFloat(camp2)/100],camp1,camp2,label:'Xe bom'};
+    // S1710 counts delivered carts; each one takes 25% of the enemy tower.
+    const tower=camp=>Math.max(0,100-100/ESCORT_CARTS_TO_WIN*(Number(state.scores?.[`camp${3-camp}`])||0));
+    return {style:'home',progress:[tower(1)/100,tower(2)/100],camp1:`${tower(1)}%`,camp2:`${tower(2)}%`,
+      label:'Tháp',detail:`Xe bom: ${value(1)} / ${value(2)}`,status:`Xe bom: ${value(1)} / ${value(2)}`};
   }
   if([12,14,50,169].includes(Number(state.mapId))){
     const value=camp=>{

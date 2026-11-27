@@ -36,7 +36,7 @@ export const battleObjectiveText=(id,room=null)=>{
   const row=OBJECTIVE_MAPS.find(row=>row.mapId===Number(id));
   return row?.group==='Phá trụ'?'Phá hủy căn cứ đối phương · 15 phút'
     :row?.group==='Chiếm cứ điểm'?'Giữ cứ điểm · 1.000 điểm · 10 phút'
-    :Number(id)===70?'Hộ tống xe bom về đích · 15 phút':pkObjectiveText(id);
+    :Number(id)===70?'Hộ tống 4 xe bom về đích · Mỗi xe −25% tháp địch · 15 phút':pkObjectiveText(id);
 };
 
 export async function loadModeCatalog(url='./m810_modes_catalog.json') {

@@ -10,6 +10,9 @@ from combat_protocol import scene,move_event,stop_move
 from cow_objectives import eligible
 
 SPEEDS=(0,50,60,70,75,80)
+# House rule, not the native one-cart race: each delivered cart takes 25% of
+# the enemy tower, so the fourth delivery wins.
+CARTS_TO_WIN=4
 
 
 class BombCart(TankActions):
@@ -132,12 +135,35 @@ def install(arena):
         cart=BombCart(arena,arena.new_id(5),definition);arena.actors[cart.id]=cart
 
 
+def deliver(cart,now):
+    """Send a cart that reached the end back to its start as a fresh cart."""
+    packets=[]
+    for ident in cart.herders:
+        actor=cart.arena.actors[ident]
+        if actor.buff_sources.get(cart.herder_buff)==cart.id:packets+=actor.remove_buff(cart.herder_buff,now)
+    for template in cart.cart_buffs:packets+=cart.remove_buff(template,now)
+    cart.herders=[];cart.herder_buff=0;cart.cart_buffs=set();cart.cart_speed=0
+    # A new generation also cancels a respawn timer from an earlier death.
+    cart.generation+=1;cart.hp=cart.max_hp;cart.info['hp']=7500;cart.respawn_at=0
+    cart.route_index=1;cart.position=cart.spawn;cart.motion=None;cart.damage_credit=None
+    packets.append(scene(removed=(struct.pack('<I',cart.id),)))
+    return packets+cart.on_spawn(now)
+
+
 def tick(arena,now):
+    pk=arena.pk
+    if pk['finished']:return []
     packets=[];carts=[a for a in arena.actors.values() if a.info.get('bomb_cart')]
-    for cart in carts:packets+=cart.advance(now)
-    if any(progress(c,now)>=1 for c in carts):
-        from pk_rules import finish
-        packets+=finish(arena,now)
+    delivered=False
+    for cart in carts:
+        packets+=cart.advance(now)
+        if progress(cart,now)>=1:
+            pk['scores'][cart.camp]+=1;delivered=True
+            packets+=deliver(cart,now)
+    if delivered:
+        from pk_rules import finish,score_packets
+        packets+=score_packets(arena)
+        if max(pk['scores'].values())>=CARTS_TO_WIN:packets+=finish(arena,now)
     return packets
 
 

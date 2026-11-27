@@ -604,9 +604,11 @@ export class RoboHud {
     this.paintModeScore(modeScore,self.camp);
     text(this.scoreA, modeScore?.camp1??scoreValue(state.scores?.camp1)); text(this.scoreB, modeScore?.camp2??scoreValue(state.scores?.camp2));
     text(this.target, modeScore?.label??(finite(targetScore) ? targetScore : '')); text(this.clock, timeText(remainingSeconds));
-    text(this.objectiveText, (options.objectiveText || (finite(targetScore) ? `Mục tiêu: ${targetScore}` : ''))+
-      (modeScore?.detail?` · ${modeScore.detail}`:''));
-    this.objectiveText.title = this.objectiveText.textContent;
+    const objective=(options.objectiveText || (finite(targetScore) ? `Mục tiêu: ${targetScore}` : ''))+
+      (modeScore?.detail?` · ${modeScore.detail}`:'');
+    // The box is narrow: a mode with live progress shows that first and keeps the rules in the tooltip.
+    text(this.objectiveText, modeScore?.status||objective);
+    this.objectiveText.title = objective;
     const deathArt=catalog.deathPresentation?.resources;
     for(let camp=1;camp<=2;camp++)for(let index=0;index<2;index++){
       const image=this.deathTrophies[camp-1][index];
