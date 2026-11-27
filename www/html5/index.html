@@ -29,13 +29,13 @@
   <link rel="stylesheet" href="./m813_ranked.css?v=m81347-reconnect-login-20261127">
   <link rel="stylesheet" href="./m81330_room.css?v=m81347-reconnect-login-20261127">
   <link rel="stylesheet" href="./m81330_worldboss.css?v=m81347-reconnect-login-20261127">
-  <link rel="stylesheet" href="./m81337_rooms_ui.css?v=m81347-reconnect-login-20261127">
+  <link rel="stylesheet" href="./m81337_rooms_ui.css?v=m81351-bot-difficulty-20261127">
   <meta name="bb-runtime-build" content="m81347-reconnect-login-20261127">
   <link rel="stylesheet" href="./m81345_shop.css?v=m81347-reconnect-login-20261127">
   <script type="importmap" id="m813-runtime-importmap">
 {
   "imports": {
-    "./app.js": "./app.js?v=m81350-perf-20261127",
+    "./app.js": "./app.js?v=m81351-bot-difficulty-20261127",
     "./battle_assets.js": "./battle_assets.js?v=m81349-fastload-20261127",
     "./battle_effects.js": "./battle_effects.js?v=m81347-reconnect-login-20261127",
     "./battle_geometry.js": "./battle_geometry.js?v=m81347-reconnect-login-20261127",
@@ -121,7 +121,7 @@
     "./m81336_timegoddess_fx.js": "./m81336_timegoddess_fx.js?v=m81349-fastload-20261127",
     "./m81337_connection.js": "./m81337_connection.js?v=m81347-reconnect-login-20261127",
     "./m81337_rooms_protocol.js": "./m81337_rooms_protocol.js?v=m81347-reconnect-login-20261127",
-    "./m81337_rooms_ui.js": "./m81337_rooms_ui.js?v=m81347-reconnect-login-20261127",
+    "./m81337_rooms_ui.js": "./m81337_rooms_ui.js?v=m81351-bot-difficulty-20261127",
     "./m81338_level_looks.js": "./m81338_level_looks.js?v=m81349-fastload-20261127",
     "./m81343_guild_skills.js": "./m81343_guild_skills.js?v=m81347-reconnect-login-20261127",
     "./m81345_shop_protocol.js": "./m81345_shop_protocol.js?v=m81347-reconnect-login-20261127",
@@ -198,7 +198,7 @@
     "./m8_garage.js": "./m8_garage.js?v=m81347-reconnect-login-20261127",
     "./m8_meta_protocol.js": "./m8_meta_protocol.js?v=m81347-reconnect-login-20261127",
     "./m8_meta_state.js": "./m8_meta_state.js?v=m81347-reconnect-login-20261127",
-    "./m8_ui.js": "./m8_ui.js?v=m81347-reconnect-login-20261127",
+    "./m8_ui.js": "./m8_ui.js?v=m81351-bot-difficulty-20261127",
     "./m8_ui_helpers.js": "./m8_ui_helpers.js?v=m81347-reconnect-login-20261127",
     "./net.js": "./net.js?v=m81348-ping-median-20261127",
     "./protocol.js": "./protocol.js?v=m81347-reconnect-login-20261127",
@@ -252,6 +252,8 @@
             <label>Cấp bot<select id="bot-level"><option>1</option><option>2</option><option>3</option><option>4</option><option selected>5</option><option>6</option></select></label>
             <label>Loại bot cùng đội<select id="bot-ai"><option value="legacy">Bot gốc</option><option value="elite_v1">ProV3</option></select></label>
             <label>Loại bot đối thủ<select id="bot-ai-enemies"><option value="legacy">Bot gốc</option><option value="elite_v1">ProV3</option></select></label>
+            <label>Độ khó bot cùng đội<select id="bot-difficulty"><option value="normal">Thường</option><option value="hard">Khó</option><option value="nightmare">Ác mộng</option></select></label>
+            <label>Độ khó bot đối thủ<select id="bot-difficulty-enemies"><option value="normal">Thường</option><option value="hard">Khó</option><option value="nightmare">Ác mộng</option></select></label>
             <label>Guild bot: 1 chủ động + 4 bị động<select id="bot-guild"><option value="0">Không</option><option value="1">Cấp tối đa</option></select></label>
             <label>Ngọc bot<select id="bot-crystals"><option value="0">Không</option><option value="1">30 ngọc đề cử Lv5</option></select></label>
             <label>Quân hàm bot<select id="bot-military"><option value="0">Không</option><option value="1">Cấp tối đa</option></select></label>
@@ -347,6 +349,6 @@
     </main>
     <footer>HTML5 M7 · Robo · Server Python + SQLite quyết định trạng thái trận đấu và bot.</footer>
   </div>
-  <script type="module" src="./app.js?v=m81350-perf-20261127"></script>
+  <script type="module" src="./app.js?v=m81351-bot-difficulty-20261127"></script>
 </body>
 </html>

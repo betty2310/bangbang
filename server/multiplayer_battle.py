@@ -528,6 +528,10 @@ class BattleService:
                 humans=by_camp[camp] or list(states.values())
                 rating=max(int(state.get('elo',1000)) for state in humans)
                 policies[str(camp)]='elite_v1' if section(rating)['type']>=PRO_MIN_SECTION_TYPE else 'legacy'
+        if not room['ranked']:
+            # Casual owners choose a level per camp; ranked keeps normal stats.
+            from bot_difficulty import freeze
+            freeze(room,battle)
         if policies:
             battle['bot_ai_camps']={str(c):policies.get(str(c),policies.get(c,'legacy')) for c in (1,2)}
         for state in states.values():

@@ -57,7 +57,7 @@
     "tank_catalog.json": "0aea55ead9197beb42599fbe1bc689364ce8e5fa7e4218a88b36cad8c194663e"
   },
   "files": {
-    "app.js": "99f1173e80d561f9fde35f462516b643d08f32e549ba32b3c14292bfc07a687c",
+    "app.js": "5f7b9f601b0ece3854470e5703a9f03edd47ec87319ee10a7a35a3302cf4d410",
     "battle.css": "648512882559f501dfddb4fc9124706b712b63d1503ed5f4fd8f547fa3bfb749",
     "battle_assets.js": "d67f5a435c61dd4bc5655d943939dc5fe0bbf9d37926d0c8152dcf82c82ef969",
     "battle_effects.js": "28f2208c9ae39b1da90d096d5cd3ac69e1f7ec5f5c4e5e38870a400b61f1bf21",
@@ -156,8 +156,8 @@
     "m81336_timegoddess_fx.js": "43d35af0ecfa70cca0dd75571c5383315d4ffb560281e79a429e799c303f27a1",
     "m81337_connection.js": "a7c1fda829768255c775d76cef61554a9dd4ba54354d2ee87eedb063819ec82b",
     "m81337_rooms_protocol.js": "2f2d613d1d92d0913f9d459315e37d7b4ec13012f0b721f2efbd85d18dbe2b94",
-    "m81337_rooms_ui.css": "ef58ee8f2502f11051195d3ed3abdbe17364233bcaec30db47682523a5d8076e",
-    "m81337_rooms_ui.js": "d653a64cf19c7d9dfa779ecd7c6704f91355e80e75871f45dae48d9d12817ba1",
+    "m81337_rooms_ui.css": "dfbbc3a9aea158096dfe9e39dfcf0ea6779e19e9caec6ae386b79f1a99a2863f",
+    "m81337_rooms_ui.js": "dda9e4e94d27cca67a758254f9140c5bcde910ab4848b6f0e9c6f18ac72d7575",
     "m81338_level_looks.js": "1bda888d92891c037310e8d091139572105fe81c7198581eecb05a1181f174d6",
     "m81343_guild_skills.js": "5bc28d0662fae289070a107bfaba3473865607eaae39733b6466760d5819e98b",
     "m81345_shop.css": "84b5e186bdb9ee16ae6306a9a3b21cfda93e4da3198f96bb894da705a7d61039",
@@ -253,7 +253,7 @@
     "m8_garage.js": "be3d77f47fcc7ed9a93696225df3dbdbed0ed941ef89af5948cc4a88a21de398",
     "m8_meta_protocol.js": "15a25a769f65f1acb6e01ba79c9c036b32589b77ea5842da2d337f424e26bfb7",
     "m8_meta_state.js": "eef66ceb846acae9b72a958df1dc8297e9f0d16e383e2ffd0edd6fed05cdc704",
-    "m8_ui.js": "8f680cf06b89b1cd90640e78e016f4b028e039a18925fbe5aaa7fde8a7b73bc8",
+    "m8_ui.js": "a47204e6ab856207f8159ef0f1563ff0cff54f6c1dad3c8ba1c9f75ecb2d52cb",
     "m8_ui_helpers.js": "f0bcba3562d898f921e4bdc304f7441ff60da0c991e84a5ddf158ca3b3ad6a5c",
     "net.js": "781684af18fa83bf48350af73fbaeff0ee5ce70b732eb0f9dc91093b965b8210",
     "protocol.js": "f2e57eac0f4e045a44278c8743107a60659051396a3f1b180f2d6a3f81b0e66d",

@@ -158,7 +158,8 @@ def aim(arena, actor, sample, now):
     # a frozen point after that duration, nor query the live buff to correct it.
     if sample.get('elite_control_ms', 0) > now - sample['observed_at'] + 120:
         horizon *= .15
-    error = arena.rng.gauss(0, 5 + distance * .014)
+    from bot_difficulty import ai as difficulty
+    error = arena.rng.gauss(0, 5 + distance * .014) * difficulty(arena, actor)['error']
     angle = math.atan2(sample['pos'][1] - pos[1], sample['pos'][0] - pos[0])
     dest = (sample['pos'][0] + vx * horizon - math.sin(angle) * error,
             sample['pos'][1] + vy * horizon + math.cos(angle) * error)
@@ -269,10 +270,12 @@ def basic_aim(arena, actor, sample, now):
     # Old velocity frequently changes during a native walk/cast/evade period.
     # Discount the forecast displacement, not observation age or readiness.
     # The uncertainty weight uses no live input or future enemy trajectory.
-    horizon *= .5 * arena.rng.uniform(.92, 1.02)
+    from bot_difficulty import ai as difficulty
+    tune = difficulty(arena, actor)
+    horizon *= tune['elite_lead'] * arena.rng.uniform(.92, 1.02)
     point = observed[0]+vx*horizon, observed[1]+vy*horizon
     distance = math.dist(start, observed)
-    error = arena.rng.gauss(0, 4+distance*.008)
+    error = arena.rng.gauss(0, 4+distance*.008) * tune['error']
     angle = math.atan2(point[1]-start[1], point[0]-start[0])
     point = point[0]-math.sin(angle)*error, point[1]+math.cos(angle)*error
     return arena.geometry.clamp_tank_position(point)
@@ -1047,7 +1050,8 @@ def evade(arena, actor, brain, now):
     if speed <= 0:
         return
     stay_risk = _projectile_risk(pos, pos, shots, now, speed)
-    if stay_risk < 18:
+    from bot_difficulty import ai as difficulty
+    if stay_risk < difficulty(arena, actor)['risk']:
         return
     goal = brain.get('goal', pos)
     friends = [a.position_at(now) for a in arena.actors.values()

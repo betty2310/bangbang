@@ -109,6 +109,8 @@ function renderPlay(state) {
     byId('bot-military').value = p.setup.bot_military ? '1' : '0';
     byId('bot-ai').value = p.setup.bot_ai_allies || p.setup.bot_ai || 'legacy';
     byId('bot-ai-enemies').value = p.setup.bot_ai_enemies || p.setup.bot_ai || 'legacy';
+    byId('bot-difficulty').value = p.setup.bot_difficulty_allies || 'normal';
+    byId('bot-difficulty-enemies').value = p.setup.bot_difficulty_enemies || 'normal';
   }
   const botName=value=>value==='elite_v1'?'ProV3':'Bot gốc';
   byId('bot-summary').textContent = p.setup ? `PK không rank: ${p.setup.mode} · Cùng đội: ${botName(p.setup.bot_ai_allies||p.setup.bot_ai)} · Đối thủ: ${botName(p.setup.bot_ai_enemies||p.setup.bot_ai)} · ${p.setup.allies.length} bot cùng đội (cấp ${p.setup.allies.join(', ') || '—'}) · ${p.setup.enemies.length} bot đối thủ (cấp ${p.setup.enemies.join(', ')||'—'}).`
@@ -247,6 +249,8 @@ byId('preset-3v3').onclick = () => run(() => client.saveBotSetup({mode: 'pk_robo
   bot_ai: client.state.play.setup?.bot_ai || 'legacy',
   bot_ai_allies: client.state.play.setup?.bot_ai_allies || client.state.play.setup?.bot_ai || 'legacy',
   bot_ai_enemies: client.state.play.setup?.bot_ai_enemies || client.state.play.setup?.bot_ai || 'legacy',
+  bot_difficulty_allies: client.state.play.setup?.bot_difficulty_allies || 'normal',
+  bot_difficulty_enemies: client.state.play.setup?.bot_difficulty_enemies || 'normal',
   quanvu_execute_hint: client.state.play.setup?.quanvu_execute_hint || false}));
 byId('hall-rooms').onclick = event => {
   const button = event.target.closest('[data-join-room]');
@@ -262,6 +266,7 @@ byId('bot-form').onsubmit = event => {
     bot_military: byId('bot-military').value === '1',
     bot_ai: byId('bot-ai').value,
     bot_ai_allies: byId('bot-ai').value,bot_ai_enemies:byId('bot-ai-enemies').value,
+    bot_difficulty_allies: byId('bot-difficulty').value, bot_difficulty_enemies: byId('bot-difficulty-enemies').value,
     quanvu_execute_hint: client.state.play.setup?.quanvu_execute_hint || false}));
 };
 byId('room-ready').onclick = () => {

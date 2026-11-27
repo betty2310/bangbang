@@ -1,6 +1,8 @@
 /* Small shared-room controls laid over the retained native room art. */
 .m81337-create-pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 .m811-create-form .m81337-create-pair .m8-field{display:block;margin:6px 0}
+.m811-create-form.m81337-create-form .m81337-create-pair .m8-field{margin:4px 0}
+.m811-create-form.m81337-create-form>.m8-field:first-child{margin:2px 0 4px}
 .m811-create-form .m81337-create-pair .m8-field>select{display:block;width:100%;margin-top:4px}
 .m811-create-form.m81337-create-form>.m8-field{margin:8px 0}
 .m81337-online-list{overflow-y:auto;overflow-x:hidden;scrollbar-width:none}

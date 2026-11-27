@@ -47,7 +47,7 @@ TEST_DESERT_POSITIONS=((1380,636),(1560,636),(1380,816),(1560,816),(1470,996))
 
 
 def default_setup():
-    return dict(mode='pk_robo',allies=[5]*4,enemies=[5]*5,quanvu_execute_hint=False,bot_guild=False,bot_crystals=False,bot_military=False,bot_ai='legacy',bot_ai_allies='legacy',bot_ai_enemies='legacy')
+    return dict(mode='pk_robo',allies=[5]*4,enemies=[5]*5,quanvu_execute_hint=False,bot_guild=False,bot_crystals=False,bot_military=False,bot_ai='legacy',bot_ai_allies='legacy',bot_ai_enemies='legacy',bot_difficulty_allies='normal',bot_difficulty_enemies='normal')
 
 
 def validate_setup(value):
@@ -68,6 +68,9 @@ def validate_setup(value):
     out['bot_ai']=validate_policy(value.get('bot_ai','legacy'))
     for side in ('allies','enemies'):
         out['bot_ai_'+side]=validate_policy(value.get('bot_ai_'+side,out['bot_ai']))
+    from bot_difficulty import validate as validate_difficulty
+    for side in ('allies','enemies'):
+        out['bot_difficulty_'+side]=validate_difficulty(value.get('bot_difficulty_'+side,'normal'))
     for flag in ('bot_guild','bot_crystals','bot_military'):
         value_flag=value.get(flag,False)
         if type(value_flag) is not bool:raise ValueError('Trang bị bot cần chọn bật hoặc tắt.')
@@ -162,8 +165,10 @@ def configure_room(state, db, *, setup=None, rng=None):
     camp=int(room.get('camp',1))
     if not room['tank_test']:
         room['bot_ai_camps']={str(camp):setup['bot_ai_allies'],str(3-camp):setup['bot_ai_enemies']}
+        room['bot_difficulty_camps']={str(camp):setup['bot_difficulty_allies'],str(3-camp):setup['bot_difficulty_enemies']}
     else:
         room.pop('bot_ai_camps',None)
+        room.pop('bot_difficulty_camps',None)
     if setup['bot_ai']=='elite_v1' and not room['tank_test']:
         room['bot_ai']=setup['bot_ai']
     else:

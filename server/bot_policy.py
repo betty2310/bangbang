@@ -29,6 +29,8 @@ def prepare_match(state):
     if (room.get('map_id') not in BOT_MAPS or room.get('room_type') == 4
             or room.get('tank_test')):
         return
+    from bot_difficulty import freeze
+    freeze(room, battle)
     policy = validate(room.get('bot_ai', LEGACY))
     if policy == ELITE:
         battle['bot_ai'] = policy

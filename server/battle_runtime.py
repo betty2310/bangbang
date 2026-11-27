@@ -573,6 +573,8 @@ class TankActions:
             if info.get('human',ident == 1) and not info.get('npc_template'):
                 from boosters import apply_flat as apply_booster
                 apply_booster(self.stats, info, self.state.get('room', {}))
+        from bot_difficulty import apply_stats as apply_difficulty
+        apply_difficulty(self)
         self.crystal_crits = {}
         self.crystal_heal_at = self.clock() + 5000
         self.position = self.spawn = spawn

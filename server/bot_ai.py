@@ -301,13 +301,15 @@ def observe_bullets(arena,actor,now):
 
 def evade(arena,actor,brain,now):
     pos=actor.position_at(now)
+    from bot_difficulty import ai as difficulty
+    dodge=difficulty(arena,actor)['dodge']
     for shot in brain.get('bullets',[]):
         vx,vy=shot['velocity'];speed2=vx*vx+vy*vy
         if not speed2:continue
         age=(now-shot['observed_at'])/1000
         bx,by=shot['pos'][0]+vx*age,shot['pos'][1]+vy*age
         arrival=((pos[0]-bx)*vx+(pos[1]-by)*vy)/speed2
-        if not 0<arrival<.7 or math.dist(pos,(bx+vx*arrival,by+vy*arrival))>68:continue
+        if not 0<arrival<.7 or math.dist(pos,(bx+vx*arrival,by+vy*arrival))>dodge:continue
         # React with a coarse sidestep; no instantaneous aim or guaranteed dodge.
         speed=math.sqrt(speed2);side=1 if actor.id%2 else -1
         for sign in (side,-side):
@@ -435,8 +437,10 @@ def _legacy_aim(arena,actor,observation,now):
     start=actor.position_at(now);pos=observation['pos'];distance=math.dist(start,pos)
     travel=min(.65,distance/850)
     velocity=observation['velocity']
-    lead=arena.rng.uniform(.5,.95)
-    error=arena.rng.gauss(0,8+distance*.025)
+    from bot_difficulty import ai as difficulty
+    tune=difficulty(arena,actor)
+    lead=arena.rng.uniform(*tune['legacy_lead'])
+    error=arena.rng.gauss(0,8+distance*.025)*tune['error']
     angle=math.atan2(pos[1]-start[1],pos[0]-start[0])
     return arena.geometry.clamp_tank_position((pos[0]+velocity[0]*travel*lead-math.sin(angle)*error,
                                                pos[1]+velocity[1]*travel*lead+math.cos(angle)*error))
@@ -1127,7 +1131,9 @@ def tick(arena,now):
             # still acts on an observation at least180ms old; no fresh-sensor
             # reaction or extra combat cooldown/resource is granted. Legacy
             # keeps exactly its original random interval and RNG draw.
-            brain['notice_at']=now+arena.rng.randint(180,220 if elite else 350)
+            from bot_difficulty import ai as difficulty
+            tune=difficulty(arena,actor)
+            brain['notice_at']=now+arena.rng.randint(*tune['elite_notice' if elite else 'legacy_notice'])
         if arena.pk['finished']:break
         if brain.get('pro_fire_plan'):
             import bot_execution
