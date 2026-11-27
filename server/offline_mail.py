@@ -537,11 +537,12 @@ def apply(state, body, db):
                         response['already_claimed'] = True
                     else:
                         _require_lobby(state)
-                        value = mail_rewards.plan(db, storage.profile_id(), json.loads(row['rewards']))
+                        value = mail_rewards.plan(db, storage.profile_id(), json.loads(row['rewards']), skip_owned=True)
                         native = mail_rewards.commit_plan(db, state, value)
                         receipt = dict(version=1, profile_id=storage.profile_id(),
                                        rewards=mail_rewards.bare(value['rewards']),
-                                       tank_uuids=[t['uuid'] for _, t in value['new_tanks']])
+                                       tank_uuids=[t['uuid'] for _, t in value['new_tanks']],
+                                       skipped_owned=mail_rewards.bare(value['skipped']))
                         db.execute('UPDATE offline_mail_v1 SET claimed_at=?,claim_receipt=? '
                                    'WHERE id=? AND profile_id=? AND claimed_at IS NULL',
                                    (now, json_text(receipt), row['id'], storage.profile_id()))

@@ -18,7 +18,11 @@ class Store:
         if not valid_user(db, username):
             return None, None
         token,cookie = secrets.token_hex(16),secrets.token_hex(16)
-        db.execute('INSERT INTO sessions VALUES (?,?,?,?)',(token,username,cookie,time.time()+300))
+        now = time.time()
+        db.execute('DELETE FROM sessions WHERE exp<?',(now,))
+        # The login token and the web cookie share this row, so it starts with
+        # the cookie lifetime; a 5-minute start logged idle players out.
+        db.execute('INSERT INTO sessions VALUES (?,?,?,?)',(token,username,cookie,now+3600))
         return token,cookie
 
     def login(self, username, password):
@@ -56,7 +60,8 @@ class Store:
                              (value,time.time())).fetchone()
             if row is None or not valid_user(db, row['username']):
                 return None
-            exp = time.time()+lifetime
+            # A token use must never shorten a longer cookie lifetime.
+            exp = max(row['exp'], time.time()+lifetime)
             db.execute('UPDATE sessions SET exp=? WHERE token=?',(exp,row['token']))
             return dict(username=row['username'],cookie=row['cookie'],exp=exp)
 

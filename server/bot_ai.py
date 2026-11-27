@@ -382,6 +382,16 @@ def walk(arena,actor,brain,goal,now):
         step=forward_step(path[1])
         if step is not None:path.pop(0)
     if step is None:
+        # A dash/knockback can leave a bot a few px off the 24px grid where
+        # no whole step improves on the next node; replanning yields the same
+        # path, so it froze for minutes. Settle onto the nearby grid node with
+        # a native stop correction (a few px), then walk normally next tick.
+        node=arena.navigation.nearest(pos)
+        if (node is not None and tuple(node)!=tuple(pos) and math.dist(pos,node)<=12
+                and arena.geometry.walk_end(pos,tuple(node),water)==tuple(node)):
+            actor.position=tuple(node);actor.motion=None
+            brain['repath_at']=now
+            return [(1554,struct.pack('<IIhh',actor.scene_id,actor.id,*actor.position))]
         bot_obstacles.note_blockage(arena,actor,brain,path[0],goal,now)
         brain['path']=[];brain['repath_at']=now+500
         return stop(actor,now)

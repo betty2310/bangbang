@@ -39,6 +39,9 @@ def alive_packet(arena):
     return 1736, struct.pack('<II', *counts)
 
 
+MAX_DRAWS = 3
+
+
 def round_packet(arena):
     return 1734, struct.pack('<III', arena.pk['begin']//1000,
                              arena.pk['round_number'], arena.scene_id)
@@ -56,6 +59,7 @@ def check_round(arena, now):
     winner = 1 if values[0]>values[1] else 2 if values[1]>values[0] else 0
     pk.update(round_phase='result', round_winner=winner, round_reset_at=now+5000)
     if winner:pk['scores'][winner] += 1  # no trophy on a draw
+    else:pk['draws']=pk.get('draws',0)+1
     packets = []
     # Stop server simulation and client walking for the five-second result.
     for a in tanks(arena):
@@ -70,14 +74,18 @@ def check_round(arena, now):
         # it with S1733 containing the already-incremented total.
         packets.append((1735,struct.pack('<i',winner)))
     else:
-        packets.append(notice('Hòa vòng — không cộng cúp. Vòng này sẽ đấu lại sau 5 giây.'))
+        packets.append(notice('Hòa vòng — không cộng cúp. Vòng này sẽ đấu lại sau 5 giây.'
+                              if pk['draws']<MAX_DRAWS else
+                              f'Hòa {MAX_DRAWS} vòng — trận kết thúc theo số cúp hiện tại.'))
     return packets+[alive_packet(arena)]
 
 
 def transition(arena, now):
     pk=arena.pk
     if now<pk['round_reset_at']:return []
-    if max(pk['scores'].values())>=2:
+    # Repeated draws (equal wipes or a stalemate in the safe zone) would
+    # otherwise replay rounds forever; settle by trophies after MAX_DRAWS.
+    if max(pk['scores'].values())>=2 or pk.get('draws',0)>=MAX_DRAWS:
         from pk_rules import finish
         return finish(arena,now)
     return reset_round(arena,now)
@@ -105,7 +113,7 @@ def reset_round(arena, now):
     if navigation_seed is not None:
         from multiplayer_battle import install_navigation
         install_navigation(arena,navigation_seed)
-    for key in ('scores','stats','initial_bots','match_started_at','first_blood'):
+    for key in ('scores','stats','initial_bots','match_started_at','first_blood','draws'):
         if key in old:arena.pk[key]=old[key]
     arena.pk['round_number']=sum(arena.pk['scores'].values())+1
     if state.get('multiplayer_players'):

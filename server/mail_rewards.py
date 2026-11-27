@@ -214,8 +214,13 @@ def _grant_item(containers, reward, capacities):
         left -= take
 
 
-def plan(db, profile_id, rewards, available=None):
-    """Validate and simulate all rewards using the same SQLite snapshot."""
+def plan(db, profile_id, rewards, available=None, skip_owned=False):
+    """Validate and simulate all rewards using the same SQLite snapshot.
+
+    skip_owned is for claiming: a permanent item or tank the player already
+    owns (bought after the letter was sent) is skipped instead of locking the
+    whole letter, which could then never be claimed or deleted.
+    """
     from tank_skins import base_external
     available = catalog(db) if available is None else available
     rewards = normalize(bare(rewards), available)
@@ -234,7 +239,7 @@ def plan(db, profile_id, rewards, available=None):
         garage = [json.loads(row['data']) for row in saved]
         owned = {int(r['tank_id']) for r in garage if int(r.get('cont_type', 0)) == 0}
         ordinal = max((int(row['ordinal']) for row in saved), default=-1) + 1
-        new_tanks = []
+        new_tanks, skipped = [], []
         for reward in rewards:
             if reward['kind'] == 'currency':
                 index = CURRENCIES[reward['id']][0]
@@ -242,8 +247,17 @@ def plan(db, profile_id, rewards, available=None):
                     raise RewardError('wallet_overflow', 'Ví ' + reward['name'] + ' sẽ vượt giới hạn native; toàn bộ quà vẫn trong thư.')
                 wallet['currency'][index] += reward['quantity']
             elif reward['kind'] == 'item':
-                _grant_item(containers, reward, capacities)
+                try:
+                    _grant_item(containers, reward, capacities)
+                except RewardError as exc:
+                    # The unique check runs before _grant_item changes the bag.
+                    if not (skip_owned and exc.code == 'already_owned'):
+                        raise
+                    skipped.append(reward)
             else:
+                if reward['id'] in owned and skip_owned:
+                    skipped.append(reward)
+                    continue
                 if reward['id'] in owned:
                     raise RewardError('already_owned', 'Đã sở hữu tank vĩnh viễn: ' + reward['name'] + '. Không nhân bản hoặc tự đổi thành tiền.', {'key': reward['key']})
                 tank = {field: '' if fmt == 's' else 0 for field, fmt in GARAGE_FIELDS}
@@ -256,7 +270,7 @@ def plan(db, profile_id, rewards, available=None):
                 owned.add(reward['id'])
                 ordinal += 1
         return dict(rewards=rewards, before=original, containers=containers, wallet=wallet,
-                    new_tanks=new_tanks, garage=garage)
+                    new_tanks=new_tanks, garage=garage, skipped=skipped)
 
 
 def commit_plan(db, state, value):

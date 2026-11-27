@@ -173,9 +173,15 @@ def spend_card(db, ident):
     for container, items in bags.items():
         for item in items:
             if item['template_id'] == ident and item['count'] > 0:
+                from copy import deepcopy
+                from crystals import bag_updates
+                before = deepcopy(bags)
                 item['count'] -= 1
+                if item['count'] == 0:
+                    # An empty stack would keep its bag slot and could never be sold.
+                    items.remove(item)
                 inventory.save(bags, db)
-                return [(1100, inventory.list_payload(container, [item], notify_type=2))]
+                return bag_updates(before, bags, {int(container)})
     raise ValueError('Bạn chưa có thẻ cần thiết. Hãy mua thẻ trước.')
 
 

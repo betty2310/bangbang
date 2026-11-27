@@ -148,15 +148,23 @@ def _requested_role(path):
 
 
 class SessionLease:
-    """Read the current cookie without extending its lifetime during idle polls.
+    """Check the cookie session while its websocket is open.
 
-    The HTTP login/session endpoints retain their existing renewal semantics.
+    An open game socket is an active player (the client heartbeats every
+    15 s), so the lease renews the cookie row at most once a minute. Without
+    this, every player was disconnected 1 hour after connecting, even
+    mid-battle. Logout or an admin reset deletes the row, which still ends
+    the socket on the next check.
     No password, token or cookie is emitted to a log by this module.
     """
+    RENEW_INTERVAL = 60.0
+    LIFETIME = 3600
+
     def __init__(self, session, store):
         self.username = session["username"]
         self.cookie = session["cookie"]
         self.database = getattr(store, "path", None)
+        self.renewed_at = time.monotonic()
 
     def _row(self, sql, args):
         import storage
@@ -166,7 +174,17 @@ class SessionLease:
     def active(self):
         row = self._row("SELECT username FROM sessions WHERE cookie=? AND exp>=? LIMIT 1",
                         (self.cookie, time.time()))
-        return row is not None and secrets.compare_digest(row[0], self.username)
+        if row is None or not secrets.compare_digest(row[0], self.username):
+            return False
+        if time.monotonic() - self.renewed_at >= self.RENEW_INTERVAL:
+            import storage
+            now = time.time()
+            with storage.connection(self.database, write=True) as db:
+                db.execute("UPDATE sessions SET exp=MAX(exp,?) WHERE cookie=? AND exp>=?",
+                           (now + self.LIFETIME, self.cookie, now))
+                db.commit()
+            self.renewed_at = time.monotonic()
+        return True
 
     def token_owner(self, token):
         row = self._row("SELECT username FROM sessions WHERE token=? AND exp>=? LIMIT 1",

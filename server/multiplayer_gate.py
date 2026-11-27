@@ -529,6 +529,15 @@ class MultiplayerGate:
             self._send_start(room)
         for event in events:
             if event['kind'] == 'peer_grace_expired' and self.started_room:
+                # The arena re-binds a returning player at C54, before the
+                # browser re-registers its room seat. Never forfeit a player
+                # the battle already sees as back; its own grace timer rules.
+                try:
+                    back = (self.battles.status(event['account_id']) or {}).get('connected')
+                except ValueError:
+                    back = False
+                if back:
+                    continue
                 # The hub emits once. Runtime settlement and detach are idempotent.
                 self.battles.leave(event['account_id'], forfeit=True)
                 self.hub.detach(event['account_id'], reason='disconnected')
@@ -683,6 +692,10 @@ class MultiplayerGate:
                 if self.started_room:
                     status = self.battles.status(self.profile)
                     if mid == 613 and (not status or not status['finished']):
+                        return True
+                    if status is None:
+                        # The match was retired just before this exit request.
+                        self._leave()
                         return True
                     if mid != 613 and (len(payload) < 4 or struct.unpack_from('<I', payload)[0] != status['scene_id']):
                         raise ValueError('Mã trận cần rời không khớp.')
