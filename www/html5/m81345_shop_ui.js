@@ -1,7 +1,7 @@
 import {element,assetImage,nativeText,numberText,selectInput,note} from './m8_ui_helpers.js';
 import {at,panelArt,nativeButton,nativeLabel} from './m84_character.js';
 import {createNativePanel} from './m81_native_panel.js';
-import {canonicalShopIntent,shopItemReference} from './m81345_shop_protocol.js';
+import {canonicalShopIntent,shopItemReference,MAX_OPEN} from './m81345_shop_protocol.js';
 
 const P='zh_CN/gui_summer/controls/';
 export const NORMAL_SHOP_TABS=Object.freeze([1,2,4,5,6,7]);
@@ -65,8 +65,15 @@ export function normalShopIcon(icon,name='',className='',width=160,height=140){
   box.append(image);return box;
 }
 const rewardText=reward=>`${nativeText(reward.name)} ×${numberText(reward.quantity)}`;
+const STOP_REASONS={bag_full:'túi không đủ chỗ cho hộp tiếp theo',already_owned:'đã sở hữu phần thưởng chính vĩnh viễn',wallet_overflow:'ví sẽ vượt giới hạn'};
 export function shopReceiptText(receipt){
   if(!receipt)return 'Đã đồng bộ giao dịch theo máy chủ.';
+  const wanted=receipt.quote?.kind==='open_box'?receipt.quote.quantity:1;
+  if(wanted>1){
+    const opened=receipt.opened||0,main=receipt.main_count?` (${numberText(receipt.main_count)} lần trúng phần thưởng chính)`:'';
+    const stop=opened<wanted?` Dừng ở ${numberText(opened)}/${numberText(wanted)} hộp vì ${STOP_REASONS[receipt.stopped]||'không thể mở tiếp an toàn'}; số hộp còn lại vẫn trong túi.`:'';
+    return `Đã mở ${numberText(opened)} ${receipt.outcome==="fixed"?"gói quà":"hộp"}${main}, nhận: ${(receipt.rewards||[]).map(rewardText).join(', ')}.${stop}`;
+  }
   const prefix=receipt.outcome==='purchase'?'Đã mua':receipt.outcome==='main'?'Đã mở, nhận phần thưởng chính':receipt.outcome==='material'?'Đã mở, nhận nguyên liệu':'Đã nhận quà';
   return `${prefix}: ${(receipt.rewards||[]).map(rewardText).join(', ')}.`;
 }
@@ -81,9 +88,20 @@ export function openNormalShopPurchase(ui,offer){
   if(!canUseNormalShop(ui)||!offer?.available)return;
   openDialog(ui,{mode:'buy',goods:structuredClone(offer),payment:offer.payments[0].key,quantity:1});
 }
-export function openNormalShopBox(ui,item,container){
+/** One click opens: the server preview/proof/apply still run, without a dialog. */
+export async function openNormalShopBoxes(ui,item,container,quantity){
   if(!canUseNormalShop(ui)||!normalShopBox(ui,item.templateId))return;
-  openDialog(ui,{mode:'open_box',item:structuredClone(item),container,quantity:1});
+  const epoch=ui.epoch,live=()=>!ui.disposed&&epoch===ui.epoch;
+  ui.pending=true;ui.message=quantity>1?`Đang mở ${numberText(quantity)} hộp…`:'Đang mở…';ui.messageError=false;ui.render();
+  try{
+    const intent={kind:'open_box',item:shopItemReference(item,container),...(quantity>1?{quantity}:{})};
+    let result=await ui.client.prepareShop(intent);
+    if(result&&result.status!=='committed')result=await ui.client.applyShop(result);
+    if(!result)throw new Error('Phiên giao dịch đã thay đổi. Hãy mở lại Kho.');
+    if(live())ui.message=shopReceiptText(result.receipt)
+      +(result.pendingClearFailed?' Chưa xóa được mã chờ trên trình duyệt; hãy kiểm tra kết quả trước khi mở tiếp.':'');
+  }catch(error){if(live()){ui.message=error?.message||'Chưa mở được hộp.';ui.messageError=true;}}
+  finally{if(live()){ui.pending=false;ui.snapshot=ui.client.snapshot?.()||ui.snapshot;ui.render();}}
 }
 export function openNormalShopRecovery(ui){
   if(!canRecover(ui))return;
@@ -133,13 +151,16 @@ export function appendNormalShopBoxAction(ui,detail,item,container){
   const box=normalShopBox(ui,item.templateId);if(!box)return;
   detail.append(note(rulesText(box)));
   const protectedItem=item.lifeTime!==0||!Number.isInteger(item.extFlag)||(item.extFlag&~17)!==0;
-  detail.append(ui.button('Mở 1 '+(box.mode==='random'?'hộp':'gói quà'),()=>openNormalShopBox(ui,item,container),{
-    testId:'inventory-open-box',disabled:!canUseNormalShop(ui)||protectedItem,
-    title:protectedItem?'Vật phẩm đang khóa, có thời hạn hoặc đang sử dụng.':canUseNormalShop(ui)?'Xem trước phần thưởng rồi xác nhận mở.':blocker(ui)}));
+  const unit=box.mode==='random'?'hộp':'gói quà',all=Math.min(item.count,MAX_OPEN),disabled=!canUseNormalShop(ui)||protectedItem;
+  const title=protectedItem?'Vật phẩm đang khóa, có thời hạn hoặc đang sử dụng.':canUseNormalShop(ui)?'':blocker(ui);
+  const actions=element('div',null,'m81345-box-actions');
+  actions.append(ui.button('Mở 1 '+unit,()=>openNormalShopBoxes(ui,item,container,1),{testId:'inventory-open-box',disabled,title:title||'Mở ngay 1 '+unit+'.'}));
+  if(all>1)actions.append(ui.button("Mở tất cả",()=>openNormalShopBoxes(ui,item,container,all),{testId:'inventory-open-all-boxes',disabled,
+    title:title||`Mở ngay ${numberText(all)} ${unit}. Dừng sớm nếu túi đầy hoặc đã sở hữu phần thưởng chính; hộp chưa mở vẫn giữ nguyên.`}));
+  detail.append(actions);
 }
 function dialogIntent(value){
-  return canonicalShopIntent(value.mode==='buy'?{kind:'buy',goods_id:value.goods.goodsId,payment:value.payment,quantity:value.quantity}
-    :{kind:'open_box',item:shopItemReference(value.item,value.container)});
+  return canonicalShopIntent({kind:'buy',goods_id:value.goods.goodsId,payment:value.payment,quantity:value.quantity});
 }
 function currentDialog(ui,value){return !ui.disposed&&ui.confirmation===value&&ui.epoch===value.epoch&&ui.identity===value.identity&&ui.client.generation===value.generation;}
 async function runDialog(ui,value,action){
@@ -182,7 +203,7 @@ export function renderNormalShopConfirmation(ui,value){
   const {root,content}=createNativePanel({assets:ui.assets.panels.assets,width:650,height:530,kind:'box1',state:'CONFIRM'});
   root.classList.add('m81345-shop-confirm');root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');root.setAttribute('aria-label','Giao dịch cửa hàng');
   const body=at(element('div',null,'m81345-shop-dialog-body'),28,48,594,412),pending=ui.snapshot.normalShop?.pending;
-  const title=value.mode==='buy'?'Mua '+nativeText(value.goods.name):value.mode==='open_box'?'Mở '+nativeText(normalShopBox(ui,value.item.templateId)?.name||'hộp quà'):'Kiểm tra giao dịch';
+  const title=value.mode==='buy'?'Mua '+nativeText(value.goods.name):'Kiểm tra giao dịch';
   body.append(element('h2',title));
   const footer=at(element('div',null,'m81345-shop-dialog-footer'),28,478,594,34);
   const button=(text,handler,id,disabled=false)=>nativeButton(ui,{skin:P+'public/button_window_blue.png',text,label:text,width:170,height:32,
@@ -193,13 +214,11 @@ export function renderNormalShopConfirmation(ui,value){
     if(pending.invalid)body.append(note('Không đọc được bản ghi cục bộ. Giữ nguyên dữ liệu trình duyệt để kiểm tra.','error'));
     primary=button('Kiểm tra kết quả',()=>runDialog(ui,value,'status'),'normal-shop-reconcile',!!pending.invalid||!canRecover(ui));
   }else if(value.stage!=='done'&&value.mode!=='recover'){
-    const icon=value.mode==='buy'?value.goods.icon:normalShopOffer(ui,value.item.templateId)?.icon,hero=element('div',null,'m81345-shop-hero');
+    const icon=value.goods.icon,hero=element('div',null,'m81345-shop-hero');
     if(icon){const image=normalShopIcon(icon,'','',82,82);if(image)hero.append(image);}
-    const info=element('div');
-    if(value.mode==='buy')info.append(note(nativeText(value.goods.description||'')));
-    else info.append(note(`Mở đúng 1 hộp. Hiện có ${numberText(value.item.count)}.`));
+    const info=element('div');info.append(note(nativeText(value.goods.description||'')));
     hero.append(info);body.append(hero);
-    if(value.mode==='buy'){
+    {
       const choices=element('div',null,'m81345-shop-choices'),payment=value.goods.payments.find(p=>p.key===value.payment)||value.goods.payments[0];
       const quantity=element('input');quantity.type='number';quantity.min='1';quantity.max=String(maxQuantity(value.goods));quantity.step='1';quantity.value=String(value.quantity);
       quantity.dataset.accountField='normal-shop-quantity';quantity.dataset.testid='normal-shop-quantity';quantity.setAttribute('aria-label','Số lượt mua');quantity.disabled=value.busy||value.stage==='confirm';
@@ -213,15 +232,12 @@ export function renderNormalShopConfirmation(ui,value){
       body.append(note(quantityValid?`Tổng: ${numberText(payment.price*value.quantity)} ${shopCurrencyName(payment.coinType)} · Nhận ${numberText(payment.quantity*value.quantity)} đơn vị. Số dư: ${numberText(balance)} ${shopCurrencyName(payment.coinType)}.`:'Nhập số lượt mua hợp lệ.'));
     }
     const details=element('div',null,'m81345-shop-dialog-details'),quote=value.preview?.quote;
-    if(quote?.kind==='buy'){
-      details.append(note(`Máy chủ xác nhận: ${numberText(quote.total_price)} ${shopCurrencyName(quote.coin_type)}.`),rewardList(quote.rewards,'Nhận sau khi mua'));
-      boxDetails(details,normalShopBox(ui,value.goods.boxId||value.goods.itemId));
-    }else if(quote?.kind==='open_box')boxDetails(details,quote.box);
-    else boxDetails(details,normalShopBox(ui,value.mode==='buy'?value.goods.boxId||value.goods.itemId:value.item.templateId));
-    if(value.mode==='buy'&&normalShopBox(ui,value.goods.boxId||value.goods.itemId))details.append(note(value.goods.autoUse?'Nội dung gói được nhận ngay khi mua.':'Sau khi mua, vào Kho để chọn mở.'));
+    if(quote)details.append(note(`Máy chủ xác nhận: ${numberText(quote.total_price)} ${shopCurrencyName(quote.coin_type)}.`),rewardList(quote.rewards,'Nhận sau khi mua'));
+    boxDetails(details,normalShopBox(ui,value.goods.boxId||value.goods.itemId));
+    if(normalShopBox(ui,value.goods.boxId||value.goods.itemId))details.append(note(value.goods.autoUse?'Nội dung gói được nhận ngay khi mua.':'Sau khi mua, vào Kho để chọn mở.'));
     body.append(details);
     if(value.stage==='confirm'){
-      primary=button(value.mode==='buy'?'Xác nhận mua':'Xác nhận mở 1',()=>runDialog(ui,value,'apply'),'normal-shop-confirm',!canUseNormalShop(ui));
+      primary=button('Xác nhận mua',()=>runDialog(ui,value,'apply'),'normal-shop-confirm',!canUseNormalShop(ui));
       footer.append(button('Chọn lại',()=>{value.stage='choose';value.preview=null;value.notice='';ui.render();},'normal-shop-back'));
     }else primary=button('Xem trước',()=>runDialog(ui,value,'preview'),'normal-shop-preview',!canUseNormalShop(ui));
     if(!canUseNormalShop(ui)&&!value.busy)body.append(note(blocker(ui),'error'));

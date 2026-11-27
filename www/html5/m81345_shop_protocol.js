@@ -1,7 +1,7 @@
 /* Explicit shop-v1 transport. Legacy C250 cosmetic/Guild purchases stay intact. */
 import {Reader,Writer} from './protocol.js';
 import {encodeFrame} from './sixcube.js';
-export const SHOP_REQUEST=60008,SHOP_REPLY=60009;
+export const SHOP_REQUEST=60008,SHOP_REPLY=60009,MAX_OPEN=9999;
 const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 const integer=(value,max=0x7fffffff)=>Number.isSafeInteger(value)&&value>=0&&value<=max;
 const positive=(value,max=0x7fffffff)=>integer(value,max)&&value>0;
@@ -24,9 +24,13 @@ export function canonicalShopIntent(value){
       &&typeof value.payment==='string'&&['primary','alternate'].includes(value.payment)&&positive(value.quantity,99));
     return {kind:'buy',goods_id:value.goods_id,payment:value.payment,quantity:value.quantity};
   }
-  assert(value.kind==='open_box'&&exact(value,['kind','item'])&&exact(value.item,['container','uuid','template_id','count','slot_no']));
+  // One box omits quantity, so its intent hash matches receipts made before open-all.
+  const many=value.quantity!==undefined;
+  assert(value.kind==='open_box'&&exact(value,many?['kind','item','quantity']:['kind','item'])&&exact(value.item,['container','uuid','template_id','count','slot_no']));
   const row=value.item,item=shopItemReference({uuid:row.uuid,templateId:row.template_id,count:row.count,slotNo:row.slot_no},row.container);
-  return {kind:'open_box',item};
+  if(!many)return {kind:'open_box',item};
+  assert(Number.isSafeInteger(value.quantity)&&value.quantity>=2&&value.quantity<=Math.min(MAX_OPEN,item.count));
+  return {kind:'open_box',item,quantity:value.quantity};
 }
 export function validShopProof(value){
   return exact(value,['generation','revision','expires','token'])&&typeof value.generation==='string'&&/^[a-f0-9]{32}$/.test(value.generation)
@@ -46,13 +50,14 @@ function validReward(row){
 }
 const rewards=value=>Array.isArray(value)&&value.length<=256&&value.every(validReward);
 export function validShopQuote(value){
-  if(!object(value)||!['buy','open_box'].includes(value.kind)||value.policy!=='all_or_nothing'
-    ||!positive(value.profile_id,0xffffffff)||!positive(value.item_id,0xffffffff)||!text(value.name,500)||!positive(value.quantity,99))return false;
+  if(!object(value)||!['buy','open_box'].includes(value.kind)||!positive(value.profile_id,0xffffffff)||!positive(value.item_id,0xffffffff)
+    ||!text(value.name,500)||!positive(value.quantity,value.kind==='buy'?99:MAX_OPEN)
+    ||value.policy!==(value.quantity>1&&value.kind==='open_box'?'stop_when_unsafe':'all_or_nothing'))return false;
   if(value.kind==='buy')return positive(value.goods_id,0xffffffff)&&['primary','alternate'].includes(value.payment)
     &&[1,2,3].includes(value.coin_type)&&integer(value.unit_price)&&integer(value.total_price)
     &&value.total_price===value.unit_price*value.quantity&&rewards(value.rewards)&&value.rewards.length>0;
   const box=value.box;
-  if(value.quantity!==1||!object(box)||!text(box.duplicate_policy,2000))return false;
+  if(!object(box)||!text(box.duplicate_policy,2000))return false;
   if(box.mode==='fixed')return rewards(box.fixed_rewards)&&box.fixed_rewards.length>0;
   return box.mode==='random'&&box.main_percent===10&&box.material_percent===90&&rewards(box.main_rewards)
     &&box.main_rewards.length>0&&rewards(box.material_rewards)&&box.material_rewards.length>0;
@@ -92,5 +97,5 @@ export async function shopIntentHash(intent){
 export function shopQuoteMatchesIntent(quote,intent){
   if(!validShopQuote(quote))return false;
   return quote.kind===intent.kind&&(intent.kind==='buy'?quote.goods_id===intent.goods_id&&quote.payment===intent.payment
-    &&quote.quantity===intent.quantity:quote.item_id===intent.item.template_id&&quote.quantity===1);
+    &&quote.quantity===intent.quantity:quote.item_id===intent.item.template_id&&quote.quantity===(intent.quantity??1));
 }

@@ -50,7 +50,7 @@ def outcomes(box):
             + [('material', [deepcopy(row)]) for row in box['material_rewards']])
 
 
-def plans(db, box, ref, available):
+def plans(db, box, ref, available, start=None):
     """Read-only plans for every allowed branch; preserve the box on any error.
 
     Current reviewed eggs award tanks/helpers/materials and the sole fixed
@@ -65,7 +65,7 @@ def plans(db, box, ref, available):
             if row['kind'] == 'item' and descriptor.get('container') == ref['container']:
                 raise RewardError('box_config', 'Hộp có phần thưởng cùng ngăn chưa được kiểm tra; chưa mở hộp.')
         try:
-            value = mail_rewards.plan(db, storage.profile_id(), rewards, available)
+            value = mail_rewards.plan(db, storage.profile_id(), rewards, available, start=start)
         except RewardError as exc:
             if exc.code == 'already_owned':
                 raise RewardError('already_owned',
@@ -98,3 +98,38 @@ def select(values):
     if not pool:
         raise RewardError('box_config', 'Nhánh phần thưởng chưa có cấu hình hợp lệ.')
     return pool[0] if len(pool) == 1 else pool[secrets.randbelow(len(pool))]
+
+
+STOP_CODES = ('bag_full', 'already_owned', 'wallet_overflow')
+
+
+def open_many(db, box, ref, available, quantity, first):
+    """Open up to quantity boxes from one stack, one draw at a time.
+
+    Every draw keeps the single-box rule: all branches of the next box must be
+    safe before its draw. When a later box would fail (bag full, main prize
+    now owned, wallet limit), opening stops there and the rest stay in the
+    bag; a draw is never retried or redirected. Returns the chained plan of
+    the last draw, with rewards summed over all draws, for one commit.
+    """
+    values, outcomes, drawn, stopped, last = first, [], [], None, None
+    for index in range(quantity):
+        if index:
+            try:
+                values = plans(db, box, ref, available, start=last)
+            except RewardError as exc:
+                if exc.code not in STOP_CODES:
+                    raise
+                stopped = exc.code
+                break
+        chosen = select(values)
+        last = chosen['value']
+        outcomes.append(chosen['outcome'])
+        drawn += last['rewards']
+        ref = dict(ref, count=ref['count'] - 1)
+    totals = {}
+    for row in drawn:
+        key = row['kind'] + ':' + str(row['id'])
+        totals[key] = dict(row, quantity=totals[key]['quantity'] + row['quantity']) if key in totals else dict(row)
+    value = dict(last, rewards=sorted(totals.values(), key=lambda row: row['key']))
+    return dict(outcomes=outcomes, stopped=stopped, value=value)

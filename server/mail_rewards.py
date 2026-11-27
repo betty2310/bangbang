@@ -214,32 +214,46 @@ def _grant_item(containers, reward, capacities):
         left -= take
 
 
-def plan(db, profile_id, rewards, available=None, skip_owned=False):
+def plan(db, profile_id, rewards, available=None, skip_owned=False, start=None):
     """Validate and simulate all rewards using the same SQLite snapshot.
 
     skip_owned is for claiming: a permanent item or tank the player already
     owns (bought after the letter was sent) is skipped instead of locking the
     whole letter, which could then never be claimed or deleted.
+
+    start is an earlier plan result from the same transaction. Chained plans
+    (opening a box stack) then continue from that simulated state; its
+    'before' stays the database state, so one commit_plan saves the chain.
     """
     from tank_skins import base_external
     available = catalog(db) if available is None else available
     rewards = normalize(bare(rewards), available)
     with storage.for_profile(profile_id):
-        containers = inventory.load(db)
-        wallet = cosmetic_shop.snapshot(db)
+        if start is not None:
+            # Below only changes item counts, appends items/tanks and edits
+            # currency, so per-item copies replace a costly deepcopy per draw.
+            containers = {cont: [dict(item) for item in items] for cont, items in start['containers'].items()}
+            wallet = deepcopy(start['wallet'])
+            garage, new_tanks = list(start['garage']), list(start['new_tanks'])
+            original, capacities = start['before'], start['capacities']
+            ordinal = start['next_ordinal']
+        else:
+            containers = inventory.load(db)
+            wallet = cosmetic_shop.snapshot(db)
+            original = deepcopy(containers)
+            capacities = dict(CAPACITIES)
+            capacities[2] = inventory.grocery_capacity(db)
+            saved = list(db.execute('SELECT ordinal,data FROM garage WHERE profile_id=? ORDER BY ordinal', (profile_id,)))
+            garage = [json.loads(row['data']) for row in saved]
+            ordinal = max((int(row['ordinal']) for row in saved), default=-1) + 1
+            new_tanks = []
         if (not isinstance(wallet.get('currency'), list) or len(wallet['currency']) != 6 or
                 any(type(n) is not int or not 0 <= n <= MAX_INT for n in wallet['currency'])):
             raise RewardError('wallet_invalid', 'Ví tiền chưa hợp lệ; chưa nhận quà.')
-        original = deepcopy(containers)
-        capacities = dict(CAPACITIES)
-        capacities[2] = inventory.grocery_capacity(db)
         if not 1 <= capacities[2] <= 32768:
             raise RewardError('bag_invalid', 'Giới hạn túi hiện tại không hợp lệ.')
-        saved = list(db.execute('SELECT ordinal,data FROM garage WHERE profile_id=? ORDER BY ordinal', (profile_id,)))
-        garage = [json.loads(row['data']) for row in saved]
         owned = {int(r['tank_id']) for r in garage if int(r.get('cont_type', 0)) == 0}
-        ordinal = max((int(row['ordinal']) for row in saved), default=-1) + 1
-        new_tanks, skipped = [], []
+        skipped = []
         for reward in rewards:
             if reward['kind'] == 'currency':
                 index = CURRENCIES[reward['id']][0]
@@ -270,7 +284,8 @@ def plan(db, profile_id, rewards, available=None, skip_owned=False):
                 owned.add(reward['id'])
                 ordinal += 1
         return dict(rewards=rewards, before=original, containers=containers, wallet=wallet,
-                    new_tanks=new_tanks, garage=garage, skipped=skipped)
+                    new_tanks=new_tanks, garage=garage, skipped=skipped,
+                    capacities=capacities, next_ordinal=ordinal)
 
 
 def commit_plan(db, state, value):

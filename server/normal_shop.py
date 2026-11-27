@@ -31,6 +31,7 @@ from storage_import import garage_payload
 REQUEST, REPLY, VERSION = 60008, 60009, 1
 MAX_INT = 0x7fffffff
 MAX_QUANTITY, MAX_REQUEST_BYTES, MAX_REPLY_BYTES, PREVIEW_SECONDS = 99, 32768, 60000, 120
+MAX_OPEN = 9999  # Native stack_max of every reviewed box: one whole stack per request.
 CATALOG_PATH = Path(__file__).with_name('normal_shop_catalog.json')
 COINS = {1: ('cash', 0), 2: ('golden', 1), 3: ('gift', 2)}
 _ID = re.compile(r'^[A-Za-z0-9_-]{1,64}$')
@@ -58,12 +59,18 @@ def canonical(value):
             raise RewardError('intent_invalid', 'Mã hàng, cách trả hoặc số lượng mua không hợp lệ.')
         return dict(kind='buy', goods_id=value['goods_id'], payment=value['payment'], quantity=value['quantity'])
     if value.get('kind') == 'open_box':
-        if set(value) != {'kind', 'item'}:
+        # quantity is omitted for one box, so single-open intent hashes stay
+        # identical to receipts written before open-all existed.
+        if set(value) not in ({'kind', 'item'}, {'kind', 'item', 'quantity'}):
             raise RewardError('intent_invalid', 'Thao tác mở hộp chứa trường ngoài hợp đồng.')
         ref = economy_actions._ref(value['item'])
         if ref['container'] != 2:
             raise RewardError('container_blocked', 'Chỉ mở hộp được hỗ trợ trong ngăn Vật phẩm.')
-        return dict(kind='open_box', item=ref)
+        if 'quantity' not in value:
+            return dict(kind='open_box', item=ref)
+        if not _integer(value['quantity'], 2, min(MAX_OPEN, ref['count'])):
+            raise RewardError('intent_invalid', 'Số hộp cần mở không hợp lệ.')
+        return dict(kind='open_box', item=ref, quantity=value['quantity'])
     raise RewardError('intent_invalid', 'Thao tác shop chưa được hỗ trợ.')
 
 
@@ -314,9 +321,11 @@ def plan(db, intent):
     item = economy_actions._lookup(before['containers'], ref)
     economy_actions._protection(item)
     values = shop_boxes.plans(db, box, ref, available)
-    quote = dict(kind='open_box', profile_id=storage.profile_id(), policy='all_or_nothing', item_id=box['itemId'],
-                 name=box['name'], quantity=1, box=_public_box(box, available))
-    return dict(revision=revision, quote=quote, values=values, available=available)
+    quantity = intent.get('quantity', 1)
+    quote = dict(kind='open_box', profile_id=storage.profile_id(),
+                 policy='all_or_nothing' if quantity == 1 else 'stop_when_unsafe', item_id=box['itemId'],
+                 name=box['name'], quantity=quantity, box=_public_box(box, available))
+    return dict(revision=revision, quote=quote, values=values, available=available, box=box)
 
 
 def _proof(context, operation_id, intent, value, expires):
@@ -363,11 +372,19 @@ def apply(state, body, db, context):
                         or not now <= proof['expires'] <= now + PREVIEW_SECONDS
                         or not hmac.compare_digest(proof['token'], expected['token'])):
                     raise RewardError('preview_stale', 'Xác nhận đã hết hạn hoặc túi/tiền/danh mục đã đổi; chưa tiêu gì. Hãy xem trước lại.')
-                chosen = value['values'][0] if request['intent']['kind'] == 'buy' else shop_boxes.select(value['values'])
+                intent, extra = request['intent'], {}
+                if intent['kind'] == 'buy':
+                    chosen = value['values'][0]
+                else:
+                    opened = shop_boxes.open_many(db, value['box'], intent['item'], value['available'],
+                                                  intent.get('quantity', 1), value['values'])
+                    outcomes = opened['outcomes']
+                    chosen = dict(outcome='main' if 'main' in outcomes else outcomes[0], value=opened['value'])
+                    extra = dict(opened=len(outcomes), main_count=outcomes.count('main'), stopped=opened['stopped'])
                 native = mail_rewards.commit_plan(db, state, chosen['value'])
-                receipt = dict(operation_id=operation_id, profile_id=storage.profile_id(), intent_hash=digest(request['intent']),
+                receipt = dict(operation_id=operation_id, profile_id=storage.profile_id(), intent_hash=digest(intent),
                                committed_at=now, quote=value['quote'], outcome=chosen['outcome'],
-                               rewards=[_descriptor(row, value['available']) for row in chosen['value']['rewards']])
+                               rewards=[_descriptor(row, value['available']) for row in chosen['value']['rewards']], **extra)
                 db.execute('INSERT INTO settings(name,value) VALUES(?,?)', (_receipt_key(operation_id), text(receipt)))
                 response.update(status='committed', duplicate=False, receipt=receipt)
         final = native + [packet(response)]
