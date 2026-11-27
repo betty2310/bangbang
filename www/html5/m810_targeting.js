@@ -3,6 +3,40 @@ import {resourceSequence} from './battle_effects.js';
 import {selectionMode} from './m6_control_contract.js';
 import {OUT_OF_RANGE_MAX, clampToRange, outOfRangePreference} from './m87_out_of_range.js';
 
+/** Line skills whose data fields disagree with the server hit test
+ * (server/*_actions.py). length: the server always travels this far, whatever
+ * the aim. aim: the path follows the aim point up to this cap. width: the band
+ * a tank edge must touch, 2*(hit radius-36); 48 is the plain point arrow. */
+const LINE_HITS={
+  303401:{length:480},310201:{length:384},312201:{width:36},313301:{length:720},314201:{length:360},
+  317401:{length:552},318301:{length:528},320301:{width:48},321201:{width:74},363401:{width:48},
+  327301:{length:960},329201:{length:10000,width:96},329301:{width:72},335401:{width:24},
+  338101:{length:264},340401:{width:96},341301:{width:78},342201:{width:48},342301:{width:120},
+  344201:{length:600},819021:{width:48},
+  346201:{width:48},348201:{length:360},348401:{width:72},349401:{width:48},351201:{length:432,width:24},
+  362301:{length:840},451301:{length:480},
+  371201:{width:48},374301:{width:228},377201:{length:480},378201:{aim:408,width:48},379301:{width:48},
+  384301:{width:48},385201:{width:48},386301:{width:192},387201:{aim:192,width:48},391201:{width:24},
+  391401:{width:120},
+};
+
+function lineShape(skill,type,range,radius,param,distance,from,heading) {
+  const sized=type===3?param>0&&radius>0:param>0;
+  // A sized arrow is a projectile path: the server flies it the full
+  // iFlyRange, which can exceed iSelectRange (Transformer R 720 vs 600).
+  const followAim=length=>Math.min(length,Math.max(165,distance));
+  let length=type===3?(sized?Number(skill.iFlyRange)||radius:followAim(range)):sized?radius:range;
+  let width=sized?param:48;
+  const fix=LINE_HITS[Number(skill.nId)];
+  if(fix?.length)length=fix.length;
+  if(fix?.aim)length=followAim(fix.aim);
+  if(fix?.width)width=fix.width;
+  // select_arrow is 48x165 at scale 1; select_rect is 70x225.
+  const rect=type!==3&&param>0;
+  return {kind:'asset',asset:rect?'select_rect':'select_arrow',x:from.x,y:from.y,rotation:heading+Math.PI/2,
+    scaleX:width/(rect?70:48),scaleY:length/(rect?225:165)};
+}
+
 /** SelfTank.showSkillRange; ranges are presentation metadata, never hit tests. */
 export function nativeSkillPreview(skill,from,to) {
   if(!skill||!(Number(skill.iRange)>0)||!from||!to)return null;
@@ -16,10 +50,7 @@ export function nativeSkillPreview(skill,from,to) {
   // point (Transformer E/Space, grenades, traps), so preview it there.
   else if(type===0&&target===1&&radius>0&&Number(skill.iRangeLimit)===1)
     result.shape={kind:'circle',radius,x:to.x-from.x,y:to.y-from.y};
-  else if(type===3)result.shape={kind:'asset',asset:'select_arrow',x:from.x,y:from.y,rotation:heading+Math.PI/2,
-    scaleX:param>0&&radius>0?param/48:1,scaleY:param>0&&radius>0?radius/165:Math.min(range,Math.max(165,distance))/165};
-  else if(type===1||type===5)result.shape={kind:'asset',asset:param?'select_rect':'select_arrow',x:from.x,y:from.y,
-    rotation:heading+Math.PI/2,scaleX:param?param/70:1,scaleY:param?radius/225:range/165};
+  else if(type===1||type===3||type===5)result.shape=lineShape(skill,type,range,radius,param,distance,from,heading);
   else if(type===2)result.shape={kind:'sector',radius,angle:param,rotation:heading-Math.PI/2};
   else if(type===6)result.shape={kind:'asset',asset:'select_vertical_dir',x:to.x,y:to.y,
     rotation:heading-Math.PI/2,scaleX:param/215,scaleY:1};
