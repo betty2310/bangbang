@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Prepare a fresh Amp orb to run the BangBang server.
+# The server uses only the Python standard library plus the committed native
+# libraries in server/native, so there is nothing to download on a warm orb.
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$repo_root"
+
+step() { printf '[setup] %s\n' "$*"; }
+start=$SECONDS
+
+# 1. Python 3.13+ (the Windows bundle ships 3.13; the server needs 3.13 syntax).
+if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 13))' 2>/dev/null; then
+  step "Installing python3 (missing or older than 3.13)"
+  sudo apt-get update -qq
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 python3-venv
+fi
+step "Python: $(python3 --version)"
+
+# 2. Confirm the committed C++ combat backend loads on this platform.
+#    "auto" falls back to pure Python, so a failure here is a warning only.
+if (cd server && BB_ACCELERATION=cpp python3 -I -B -c \
+      'import sys; sys.path.insert(0, "."); import cpp_backend as c; c.initialize(); sys.exit(c.status()["active"] != "cpp")') >/dev/null 2>&1; then
+  step "C++ combat backend: active"
+else
+  step "WARNING: C++ combat backend did not load; the server will use the Python fallback"
+fi
+
+# 3. Working copy of the sample save for the orb service (.amp/services.yaml).
+#    Never overwrite an existing working copy: it holds play-test progress.
+mkdir -p runtime/state
+if [ ! -f runtime/state/bangbang.sqlite3 ]; then
+  cp -- data/bangbang.sqlite3 runtime/state/bangbang.sqlite3
+  step "Created runtime/state/bangbang.sqlite3 from the sample save"
+else
+  step "Kept existing runtime/state/bangbang.sqlite3"
+fi
+
+# 4. Byte-compile check: catches a broken server file before the service starts.
+python3 -I -B -c 'import ast, pathlib, sys
+bad = []
+for p in pathlib.Path("server").glob("*.py"):
+    try: ast.parse(p.read_text(encoding="utf-8"), str(p))
+    except SyntaxError as e: bad.append(f"{p}: {e}")
+if bad: print("\n".join(bad))
+sys.exit(bool(bad))'
+step "Server sources parse cleanly"
+
+step "Done in $((SECONDS - start))s. Start the game with: amp orb services ensure"
