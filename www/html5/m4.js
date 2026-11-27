@@ -31,7 +31,10 @@ export class M4Connection extends M3Connection {
 
   // DOM metadata is batched by app.js; the renderer reads combat directly on
   // RAF. Do not clone every map object and effect for each network frame.
-  update(values = {}) { Object.assign(this.state, values); this.onChange(super.snapshot()); }
+  update(values = {}) { Object.assign(this.state, values);
+    // A UI render bug must not be reported as bad protocol data and drop the match.
+    try { this.onChange(super.snapshot()); } catch (error) { console.error('UI render failed', error); }
+  }
 
   async connect(credentials = null, automatic = false) {
     this.combat = null; this.sceneAssets = null; this.preparation = null; this.lastClock = null;

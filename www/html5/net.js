@@ -147,7 +147,10 @@ export class LobbyConnection {
       latencyMs: null, reconnectAttempt: 0};
   }
 
-  update(values = {}) { Object.assign(this.state, values); this.onChange(this.snapshot()); }
+  update(values = {}) { Object.assign(this.state, values);
+    // A UI render bug must not be reported as bad protocol data and drop the match.
+    try { this.onChange(this.snapshot()); } catch (error) { console.error('UI render failed', error); }
+  }
 
   snapshot() {
     // Explicit fields prevent game/session tokens from becoming diagnostic output.

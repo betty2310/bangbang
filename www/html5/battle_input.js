@@ -252,8 +252,11 @@ export class BattleInput {
     const nativeKey=nativeEventKey(event),action=this.inputOptions.byKey.get(nativeKey);
     if (!(code in MOVEMENT) && action!==1001 && !Object.hasOwn(INPUT_ACTION_SLOTS,action)) return;
     event.preventDefault?.();
-    if (event.repeat || this.keys.has(code)) return;
+    if (this.keys.has(code)) return;
+    // releaseAll() (respawn, HUD focus) clears keys while one is still held.
+    // Its auto-repeat must restore the held movement, but never recast a skill.
     this.keys.add(code);
+    if (event.repeat) return;
     if(action===1001)this.autoKey=nativeKey;
     else if(action===1000){this.heldFire=true;this.fireKey=nativeKey;this.primaryCast(this.now());}
     else if(Object.hasOwn(INPUT_ACTION_SLOTS,action))this.selectOrCast(INPUT_ACTION_SLOTS[action],this.now(),!!event.shiftKey);

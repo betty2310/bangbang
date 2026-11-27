@@ -531,6 +531,8 @@ export class RoboHud {
       const row = this.skillRows?.[index];
       if (row && !button.disabled) this.onCast?.(row.slot);
     });
+    // Keep canvas focus (and held movement keys) through pointerdown -> click.
+    this.listen(button, 'pointerdown', event => { if (event.button === 0) event.preventDefault(); });
     let pointerInside=false;
     this.listen(button,'pointerenter',()=>{pointerInside=true;this.previewSkill(index);});
     this.listen(button,'pointerleave',()=>{pointerInside=false;this.clearSkillHover(index);});

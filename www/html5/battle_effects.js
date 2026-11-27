@@ -66,9 +66,16 @@ export function resourceSequence(store, resource, {kind = 'movie', exhibit = nul
       : exhibit?.nExplodeRefreshFrame) || 1)};
 }
 
+const STALE_SOUND_MS = 1000;
+
 export class BattleEffects {
   constructor(store, onSound = () => {}, onShake = () => {}) {
-    this.store = store; this.onSound = onSound; this.onShake = onShake; this.reset();
+    // Hidden tabs pause RAF while packets keep arriving. On return, events
+    // older than STALE_SOUND_MS still draw their effects but stay silent, so
+    // minutes of old shots and kill calls are not replayed in a burst.
+    this.staleEvent = false;
+    this.onSound = (...args) => { if (!this.staleEvent) onSound(...args); };
+    this.store = store; this.onShake = onShake; this.reset();
   }
 
   reset() {
@@ -146,6 +153,7 @@ export class BattleEffects {
     this.offlinePve.consume(events, state);
     for (const event of events) {
       const now = event.receivedAt;
+      this.staleEvent = performance.now() - now > STALE_SOUND_MS;
       // This exact offline boss uses its explicitly labelled geometric cue.
       // Native136 has no converted movie; don't report it as a failed download
       // or borrow another tank's art. Every other native FX path is untouched.
@@ -259,7 +267,7 @@ export class BattleEffects {
           delta: event.packet.delta, fury: event.packet.fury});
       } else if (event.kind === 'modelHpUpdate') {
         this.modelHpSound(event, state, geometry);
-        if (event.campAced) this.announcer.add([{reason: 'aced', key: 'MP3_ACED'}], event,
+        if (event.campAced && !this.staleEvent) this.announcer.add([{reason: 'aced', key: 'MP3_ACED'}], event,
           catalog.battleAudio?.announcer);
       } else if (event.kind === 'sceneItemAdded') {
         this.sceneItemSound(event, event.objectState, state, 'szCoverMp3', 'scene-item-add');
@@ -273,7 +281,7 @@ export class BattleEffects {
             casterId: event.buff.casterId, objectId: event.objectId, sourceSequence: event.sourceSequence});
       } else if (event.kind === 'npcAdd') {
         const ai = catalog.aiNPCs?.[String(event.templateId)];
-        this.announcer.npcAdd(ai, event, catalog.battleAudio?.announcer);
+        if (!this.staleEvent) this.announcer.npcAdd(ai, event, catalog.battleAudio?.announcer);
         const external = catalog.aiArms?.[String(ai?.nArmsId)]?.exhibitId;
         const appearance = catalog.appearances[String(external)];
         // EffectLayer.onAINpcAdd uses the snapshot point, one CMovieClipLite
@@ -306,10 +314,11 @@ export class BattleEffects {
       } else if (event.kind === 'killInfo') {
         this.feed.push({...event.packet, receivedAt: now});
         if (this.feed.length > 5) this.feed.shift();
-        this.announcer.add(nativeKillAnnouncements(event, catalog,
+        if (!this.staleEvent) this.announcer.add(nativeKillAnnouncements(event, catalog,
           geometry.map || catalog.maps?.[String(state.mapId)]), event, catalog.battleAudio?.announcer);
       }
     }
+    this.staleEvent = false;
   }
 
   sceneItemSound(event, object, state, field, kind) {

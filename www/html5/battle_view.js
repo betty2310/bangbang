@@ -205,6 +205,10 @@ export class BattleView {
       node.onblur=()=>{if(!pointerInside)this.input.hoverSkill(null);};
     }
     $('close-result').onclick = () => this.postmatch.returnToLobby();
+    // RAF (and with it the engine-loop bookkeeping) pauses in hidden tabs;
+    // stop every voice so engines do not drone until the player returns.
+    // The next visible frame restarts the loops that are still active.
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.audio.stopAll(); });
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe($('battle-stage'));
     this.drawSequence = this.drawSequence.bind(this);
@@ -305,7 +309,7 @@ export class BattleView {
     // Do not count blank frames or auto-reactivate movement while the browser
     // is restoring a real GL loss. Native networking continues unchanged.
     if (this.surface.lost) {
-      this.input.releaseAll('graphics');this.lastFrameAt=null;
+      this.input.releaseAll('graphics');this.lastFrameAt=null;this.audio.stopAll();
       $('battle-loading').hidden=false;$('battle-loading').textContent='Đang khôi phục hình ảnh…';
       return;
     }
@@ -459,7 +463,7 @@ export class BattleView {
       if (this.frameTimes.length > 1200) this.frameTimes.shift();
       if (this.drawTimes.length > 1200) this.drawTimes.shift();
     } catch (error) {
-      this.error = error.message; this.input.releaseAll(); this.message(`Hiển thị trận cần kiểm tra: ${error.message}`);
+      this.error = error.message; this.input.releaseAll(); this.audio.stopAll(); this.message(`Hiển thị trận cần kiểm tra: ${error.message}`);
       this.recovery.show(error);
       console.error('Battle render failed', error);
     }
