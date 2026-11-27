@@ -5,6 +5,13 @@ import {resourceSequence} from './battle_effects.js';
 import {vietnameseNpcName} from './m81331_locale.js';
 
 const UI = 'zh_CN/gui_summer/controls/gameplay/';
+// Native ResourcePath.BATTLE_LEVEL_BG / BATTLE_LEVEL_NUM (fileList public/battle_level_*.png).
+const BATTLE_LEVEL_BG = {logical: 'zh_CN/gui_summer/controls/public/battle_level_bg.png',
+  url: '/rez/zh_CN/gui_summer/controls/public/ee23ac3dd4d998d77ce8c500141333b0.png',
+  sha256: '6a878b009a3e699cfd9415389f4b8eb64928bda5722e85663f088d174b85dc43', bytes: 868, width: 23, height: 23};
+const BATTLE_LEVEL_NUM = {logical: 'zh_CN/gui_summer/controls/public/battle_level_number.png',
+  url: '/rez/zh_CN/gui_summer/controls/public/b89083bc495726753c24af8e03e79bf0.png',
+  sha256: 'c87b6c411e308421a7e721dd494f55cc2f30f3734684eb1c39f1ea92c9eecd07', bytes: 1123, width: 80, height: 12};
 const clamp = (number, min, max) => Math.max(min, Math.min(max, number));
 
 /** Original Robo presentation drawn at its native world coordinates.
@@ -136,6 +143,16 @@ export class RoboWorld {
         view.drawSequence(sequence, index, x, y);
         this.drawCanvas(this.grid(actor.maxHp), x, y);
       }
+    }
+    // CTank.initBattleLevel: maps with nOpenBattleLevel show the battle level
+    // at lifeBar (-22,63) offset by (-20,-5); BattleLevelImage centres 8x12 digits.
+    if (!isNpc && Number(view.prepared.map?.raw?.nOpenBattleLevel) && actor.battleLevel > 0) {
+      const bgX = position.x - 42, bgY = position.y + 58, digits = String(actor.battleLevel);
+      this.drawImage(BATTLE_LEVEL_BG, bgX, bgY);
+      const numX = bgX + Math.trunc((BATTLE_LEVEL_BG.width - 8 * digits.length) / 2);
+      const numY = bgY + Math.trunc((BATTLE_LEVEL_BG.height - 12) / 2);
+      [...digits].forEach((digit, index) => view.drawFrame(BATTLE_LEVEL_NUM,
+        {sx: 8 * Number(digit), sy: 0, w: 8, h: 12, offsetX: 0, offsetY: 0}, numX + 8 * index, numY));
     }
     if (!isNpc && actor.maxMp > 0) {
       this.drawImage(this.asset(`${UI}img_mp_bg.png`), position.x - 22, position.y + 76);
