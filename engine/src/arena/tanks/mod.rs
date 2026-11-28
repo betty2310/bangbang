@@ -22,8 +22,12 @@ use crate::geometry::Point;
 
 use super::{Actor, Arena, AttackKey, Flight, Id, Ms, Out, R};
 
+pub(crate) mod captain;
 pub(crate) mod common;
 pub(crate) mod gundam;
+pub(crate) mod ironman;
+pub(crate) mod mermaid;
+pub(crate) mod quanvu;
 
 /// The state of a kit, of a custom event or of the custom keys of a projectile.
 ///
@@ -515,7 +519,13 @@ pub(crate) const DEFAULT: TankRules = TankRules {
 };
 
 /// The kits of the engine.
-pub(crate) static ALL: &[&TankRules] = &[&gundam::RULES];
+pub(crate) static ALL: &[&TankRules] = &[
+    &gundam::RULES,
+    &ironman::RULES,
+    &quanvu::RULES,
+    &captain::RULES,
+    &mermaid::RULES,
+];
 
 /// The kit of a tank, or `None` when the engine does not have it.
 pub(crate) fn rules_for(tank_id: i64) -> Option<&'static TankRules> {
