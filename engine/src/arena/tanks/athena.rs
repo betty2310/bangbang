@@ -47,8 +47,8 @@ pub(crate) enum AthenaEvent {
     Mp { generation: u32 },
     /// `athena_hot`: one heal of the passive skill.
     Hot { generation: u32, version: u32, amount: Decimal },
-    /// `athena_e`: the prepared shield of slot 1.
-    E { token: u32 },
+    /// `athena_e`: the prepared shield of slot 1 (the target is in the cast dictionary).
+    E { token: u32, target: Id },
     /// `athena_blessing`: the heal at the end of slot 2.
     Blessing {
         target: Id,
@@ -311,7 +311,7 @@ fn event(arena: &mut Arena, i: usize, now: Ms, event: Box<dyn TankState>) -> R<V
             }
             Ok(Vec::new())
         }
-        AthenaEvent::E { token } => {
+        AthenaEvent::E { token, .. } => {
             let Some(cast) = state(arena, i)?.ready.clone().filter(|cast| cast.token == token) else {
                 return Ok(Vec::new());
             };
@@ -502,7 +502,7 @@ fn cast(arena: &mut Arena, i: usize, slot: u8, start: Point, dest: Point, target
         };
         arena.actors[i].position = start;
         arena.actors[i].motion = None;
-        arena.queue_actor(id, now + 50, ActorEvent::Kit(Box::new(AthenaEvent::E { token })));
+        arena.queue_actor(id, now + 50, ActorEvent::Kit(Box::new(AthenaEvent::E { token, target: target_id })));
         packets.push(scene(Scene {
             skills: vec![protocol::skill_event(359_201, start, cast_dest, target_id, id, 1)?],
             ..Default::default()

@@ -74,12 +74,13 @@ pub(crate) enum BaymaxEvent {
     Mp { generation: u32 },
     /// `bay_refund`: the resource that a hit of slot 1 gives back.
     Refund { generation: u32, version: u32 },
-    /// `bay_link`: one second of the tether of slot 10.
-    Link { token: u32 },
+    /// `bay_link`: one second of the tether of slot 10. The events of a cast have the
+    /// target of the cast dictionary.
+    Link { token: u32, target: Id },
     /// `bay_ready`: the prepared flight of slot 2 starts.
-    Ready { token: u32 },
+    Ready { token: u32, target: Id },
     /// `bay_dash`: one step of the flight of slot 2.
-    Dash { token: u32 },
+    Dash { token: u32, target: Id },
     /// `bay_form`: one pulse of the form.
     Form { token: u32 },
 }
@@ -103,9 +104,28 @@ pub(crate) static RULES: TankRules = TankRules {
     resource,
     resume_cooldown,
     resume_actor,
+    refers,
     charge_slots: &[1],
     ..DEFAULT
 };
+
+/// `refers` of a turret: the cast dictionary of an event has the target and the hits.
+fn refers(arena: &Arena, i: usize, event: &dyn TankState, id: Id) -> bool {
+    if super::fields_refer(arena, i, event, id) {
+        return true;
+    }
+    let token = match event.as_any().downcast_ref::<BaymaxEvent>() {
+        Some(BaymaxEvent::Ready { token, .. } | BaymaxEvent::Dash { token, .. }) => *token,
+        _ => return false,
+    };
+    let Ok(state) = state(arena, i) else {
+        return false;
+    };
+    [&state.ready, &state.dash]
+        .into_iter()
+        .flatten()
+        .any(|cast| cast.token == token && cast.hits.iter().any(|(ident, _)| *ident == id))
+}
 
 /// `SLOTS`.
 fn slot_skill(slot: u8) -> Option<i64> {
@@ -610,7 +630,7 @@ fn event(arena: &mut Arena, i: usize, now: Ms, event: Box<dyn TankState>) -> R<V
             }
             Ok(Vec::new())
         }
-        BaymaxEvent::Link { token } => {
+        BaymaxEvent::Link { token, .. } => {
             let Some(cast) = state(arena, i)?.link.clone().filter(|cast| cast.token == token) else {
                 return Ok(Vec::new());
             };
@@ -625,10 +645,10 @@ fn event(arena: &mut Arena, i: usize, now: Ms, event: Box<dyn TankState>) -> R<V
                 packets.extend(end_link(arena, i, now)?);
                 return Ok(packets);
             }
-            arena.queue_actor(id, now + 1000, ActorEvent::Kit(Box::new(BaymaxEvent::Link { token })));
+            arena.queue_actor(id, now + 1000, ActorEvent::Kit(Box::new(BaymaxEvent::Link { token, target: cast.target })));
             Ok(packets)
         }
-        BaymaxEvent::Ready { token } => {
+        BaymaxEvent::Ready { token, .. } => {
             let Some(cast) = state(arena, i)?.ready.clone().filter(|cast| cast.token == token) else {
                 return Ok(Vec::new());
             };
@@ -656,7 +676,7 @@ fn event(arena: &mut Arena, i: usize, now: Ms, event: Box<dyn TankState>) -> R<V
                 dash.previous = now;
             }
             let forced = arena.actors[i].forced_until;
-            arena.queue_actor(id, (now + 20).min(forced), ActorEvent::Kit(Box::new(BaymaxEvent::Dash { token })));
+            arena.queue_actor(id, (now + 20).min(forced), ActorEvent::Kit(Box::new(BaymaxEvent::Dash { token, target: cast.target })));
             let mut packets = arena.buff(i, 347_302, now, None, None, None)?;
             let end = arena.actors[i]
                 .motion
@@ -670,7 +690,7 @@ fn event(arena: &mut Arena, i: usize, now: Ms, event: Box<dyn TankState>) -> R<V
             packets.extend(arena.sync_speed(i, now)?);
             Ok(packets)
         }
-        BaymaxEvent::Dash { token } => {
+        BaymaxEvent::Dash { token, .. } => {
             let Some(cast) = state(arena, i)?.dash.clone().filter(|cast| cast.token == token) else {
                 return Ok(Vec::new());
             };
@@ -745,7 +765,7 @@ fn event(arena: &mut Arena, i: usize, now: Ms, event: Box<dyn TankState>) -> R<V
             }
             let forced = arena.actors[i].forced_until;
             let due = (now + 20).min((now + 1).max(forced));
-            arena.queue_actor(id, due, ActorEvent::Kit(Box::new(BaymaxEvent::Dash { token })));
+            arena.queue_actor(id, due, ActorEvent::Kit(Box::new(BaymaxEvent::Dash { token, target: cast.target })));
             Ok(packets)
         }
         BaymaxEvent::Form { token } => {
@@ -891,7 +911,7 @@ fn cast(arena: &mut Arena, i: usize, slot: u8, start: Point, dest: Point, target
         if let Some(ready) = &mut state_mut(arena, i)?.ready {
             ready.guard_version = guard;
         }
-        arena.queue_actor(id, now + 500, ActorEvent::Kit(Box::new(BaymaxEvent::Ready { token })));
+        arena.queue_actor(id, now + 500, ActorEvent::Kit(Box::new(BaymaxEvent::Ready { token, target: target_id })));
         packets.push(scene(Scene {
             skills: vec![protocol::skill_event(347_301, start, cast.dest, target_id, id, 1)?],
             ..Default::default()
@@ -909,7 +929,7 @@ fn cast(arena: &mut Arena, i: usize, slot: u8, start: Point, dest: Point, target
         .ok_or_else(|| ArenaError::Failure("buff 347401 has no version".into()))?;
     cast.version = Some(version);
     state_mut(arena, i)?.link = Some(cast);
-    arena.queue_actor(id, now + 1000, ActorEvent::Kit(Box::new(BaymaxEvent::Link { token })));
+    arena.queue_actor(id, now + 1000, ActorEvent::Kit(Box::new(BaymaxEvent::Link { token, target: target_id })));
     packets.extend(link_slot(arena, i)?);
     Ok(packets)
 }

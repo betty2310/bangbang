@@ -29,6 +29,7 @@ pub(crate) mod chopper;
 pub(crate) mod common;
 pub(crate) mod groot;
 pub(crate) mod gundam;
+pub(crate) mod hulu;
 pub(crate) mod ironman;
 pub(crate) mod legolas;
 pub(crate) mod mermaid;
@@ -561,6 +562,7 @@ pub(crate) static ALL: &[&TankRules] = &[
     &athena::RULES,
     &groot::RULES,
     &baymax::RULES,
+    &hulu::RULES,
 ];
 
 /// The kit of a tank, or `None` when the engine does not have it.

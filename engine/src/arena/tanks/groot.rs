@@ -78,6 +78,9 @@ pub(crate) struct Groot {
     /// All movement marks; an event names a mark by its index.
     pub marks: Vec<Mark>,
     pub borrows: Vec<Borrow>,
+    /// The keys of `field['marks']` of each field, also after the field ends: a
+    /// `movement_mark` event holds the field dictionary.
+    pub field_keys: Vec<(u32, Vec<(Id, u32)>)>,
     pub serial: u32,
 }
 tank_state!(Groot, |state, shift| {
@@ -109,7 +112,7 @@ pub(crate) enum GrootEvent {
     /// `field_tick`: the field gives its buffs again.
     FieldTick { token: u32 },
     /// `movement_mark`: the mark of a field measures the walk of an enemy.
-    MovementMark { key: (Id, u32), mark: usize },
+    MovementMark { field: u32, key: (Id, u32), mark: usize },
 }
 tank_state!(GrootEvent);
 
@@ -123,8 +126,23 @@ pub(crate) static RULES: TankRules = TankRules {
     interrupt,
     on_spawn,
     on_damage,
+    refers,
     ..DEFAULT
 };
+
+/// `refers` of a turret: a `movement_mark` event holds the field with its marks.
+fn refers(arena: &Arena, i: usize, event: &dyn TankState, id: Id) -> bool {
+    let Some(GrootEvent::MovementMark { field, key, .. }) = event.as_any().downcast_ref::<GrootEvent>() else {
+        return false;
+    };
+    key.0 == id
+        || state(arena, i).is_ok_and(|state| {
+            state
+                .field_keys
+                .iter()
+                .any(|(token, keys)| token == field && keys.iter().any(|(ident, _)| *ident == id))
+        })
+}
 
 /// `SLOTS`.
 fn slot_skill(slot: u8) -> Option<i64> {
@@ -347,9 +365,15 @@ fn field_tick(arena: &mut Arena, i: usize, index: usize, now: Ms) -> R<Vec<Out>>
                 let marks = &mut state.fields[index].marks;
                 match marks.iter_mut().find(|(k, _)| *k == key) {
                     Some(item) => item.1 = mark,
-                    None => marks.push((key, mark)),
+                    None => {
+                        marks.push((key, mark));
+                        match state.field_keys.iter_mut().find(|(field, _)| *field == token) {
+                            Some((_, keys)) => keys.push(key),
+                            None => state.field_keys.push((token, vec![key])),
+                        }
+                    }
                 }
-                let event = GrootEvent::MovementMark { key, mark };
+                let event = GrootEvent::MovementMark { field: token, key, mark };
                 arena.queue_actor(id, now + 20, ActorEvent::Kit(Box::new(event)));
                 mark
             }
@@ -476,7 +500,7 @@ fn event(arena: &mut Arena, i: usize, now: Ms, event: Box<dyn TankState>) -> R<V
             arena.queue_actor(id, (now + 500).min(end), ActorEvent::Kit(Box::new(GrootEvent::FieldTick { token })));
             field_tick(arena, i, index, now)
         }
-        GrootEvent::MovementMark { key, mark } => {
+        GrootEvent::MovementMark { field, key, mark } => {
             let target = arena.must_find(key.0)?;
             let current = state(arena, i)?.marks[mark].clone();
             let actor = &arena.actors[target];
@@ -522,7 +546,7 @@ fn event(arena: &mut Arena, i: usize, now: Ms, event: Box<dyn TankState>) -> R<V
                 let raw = arena.actors[target].hp.mul(&dec(".25"), &CTX)?;
                 packets.extend(arena.damage(i, &raw, now, target, School::True, false, None)?.0);
             } else {
-                let event = GrootEvent::MovementMark { key, mark };
+                let event = GrootEvent::MovementMark { field, key, mark };
                 arena.queue_actor(id, (now + 20).min(end), ActorEvent::Kit(Box::new(event)));
             }
             Ok(packets)
