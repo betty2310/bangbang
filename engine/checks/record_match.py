@@ -36,6 +36,12 @@ Options:
     --meet N          on each Nth tick, a player that is far from its enemy sends a move from a
                       point near the enemy. The server accepts the start point of a move when a
                       tank can be there, so the tanks meet and fight although walls are between them.
+    --skill-targets   the skills 1 and 2 name the nearest enemy as the target, and the skill 10 the
+                      nearest ally (the player itself when no ally is alive)
+    --player-tanks    each player after the first has the tank of its object in --tanks (object N is
+                      item N), not the last tank of --tanks
+    --aim             a player whose tank channels a beam (Iron Man) sends message 514 to aim it at
+                      the nearest enemy, instead of a move or an attack
 """
 import argparse
 import json
@@ -132,6 +138,8 @@ def start_arguments(options):
         other['room']['camp'] = camp
         if options.tanks and len(options.tanks.split(',')) > 1:
             other['tank_id'] = int(options.tanks.split(',')[-1])
+            if options.player_tanks:
+                other['tank_id'] = int(options.tanks.split(',')[object_id - 1])
             other['tank_ext'] = 0
         humans[profile + number] = other
     for number, human in enumerate(humans.values()):
@@ -170,6 +178,9 @@ def main():
     parser.add_argument('--passive', action='store_true')
     parser.add_argument('--attack', type=float, default=.55)
     parser.add_argument('--meet', type=int)
+    parser.add_argument('--skill-targets', action='store_true')
+    parser.add_argument('--aim', action='store_true')
+    parser.add_argument('--player-tanks', action='store_true')
     options = parser.parse_args()
 
     options.out.mkdir(parents=True, exist_ok=True)
@@ -265,7 +276,9 @@ def main():
                 target = min(enemies, key=lambda a: (a.position_at(now)[0] - x) ** 2 + (a.position_at(now)[1] - y) ** 2) if enemies else None
                 tx, ty = (round(v) for v in target.position_at(now)) if target else (x, y)
                 far = abs(tx - x) + abs(ty - y) > 500
-                if options.meet and ticks % options.meet < len(players) and target and abs(tx - x) + abs(ty - y) > 300:
+                if options.aim and getattr(actor, 'channel', None) and target:
+                    command('handle', profile, 514, struct.pack('<Ihh', scene, tx, ty))
+                elif options.meet and ticks % options.meet < len(players) and target and abs(tx - x) + abs(ty - y) > 300:
                     walkable = match.arena.geometry.can_walk_to
                     offsets = [(dx * 24, dy * 24) for dx in range(-8, 9) for dy in range(-8, 9) if 4 <= abs(dx) + abs(dy) <= 9]
                     source.shuffle(offsets)
@@ -285,7 +298,14 @@ def main():
                         ox, oy = (x, y) if source.random() < .8 else (x + source.randrange(-60, 61), y + source.randrange(-60, 61))
                         command('handle', profile, 510, struct.pack('<Ihhhh', scene, ox, oy, tx, ty))
                     else:
-                        command('handle', profile, 503, struct.pack('<IIBhh', scene, target.id if slot == 0 else 0, slot, tx, ty))
+                        ident = target.id if slot == 0 else 0
+                        if options.skill_targets and slot in (1, 2):
+                            ident = target.id
+                        elif options.skill_targets and slot == 10:
+                            allies = [a for a in match.arena.actors.values() if a.camp == actor.camp and a.alive
+                                      and a is not actor and not a.info.get('npc_template')]
+                            ident = min(allies, key=lambda a: (a.position_at(now)[0] - x) ** 2 + (a.position_at(now)[1] - y) ** 2).id if allies else actor.id
+                        command('handle', profile, 503, struct.pack('<IIBhh', scene, ident, slot, tx, ty))
             service._step(clock.seconds)
             for ident in list(service._mailboxes):
                 service.drain_presented(ident)

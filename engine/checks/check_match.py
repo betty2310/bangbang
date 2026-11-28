@@ -31,6 +31,13 @@ HERE = Path(__file__).resolve().parent
 GUNDAMS = '--bots 0 --tanks 10000019,10000019'
 # Ten Gundams: the players and the bots with the policy legacy.
 BOTS = '--policy legacy --tanks ' + ','.join(['10000019'] * 10)
+# The tanks of the batch gen: Iron Man, Quan Vu, Captain and Mermaid. Object N has item N, and
+# the players have objects 1, 6, 2, 7, 3 and 8.
+IRON_MAN, QUAN_VU, CAPTAIN, MERMAID, GUNDAM = '10000001', '10000056', '10000031', '10000065', '10000019'
+GEN_PLAYERS = ','.join([IRON_MAN, QUAN_VU, GUNDAM, MERMAID, CAPTAIN, CAPTAIN, MERMAID, QUAN_VU, IRON_MAN, GUNDAM])
+GEN_PLAYERS_4 = ','.join([CAPTAIN, MERMAID, GUNDAM, GUNDAM, GUNDAM, QUAN_VU, IRON_MAN, GUNDAM, GUNDAM, GUNDAM])
+GEN_BOTS = '--policy legacy --tanks ' + ','.join([IRON_MAN, QUAN_VU, CAPTAIN, MERMAID] * 2 + [IRON_MAN, QUAN_VU])
+GEN_BOTS_4 = '--policy legacy --tanks ' + ','.join([MERMAID, CAPTAIN, QUAN_VU, IRON_MAN] * 2 + [CAPTAIN, MERMAID])
 # (name, engine that must run the room, options of record_match.py)
 CASES = (
     ('duel_map34', 'rust', f'{GUNDAMS} --humans 2 --map 34 --inputs 2 --seed 97 --origin-attacks --meet 200'),
@@ -52,6 +59,15 @@ CASES = (
      f'{BOTS} --map 34 --inputs 1 --seed b3 --humans 4 --difficulty nightmare,normal --meet 120 --origin-attacks'),
     ('bots_reconnect_pause', 'rust',
      f'{BOTS} --map 4 --inputs 2 --seed b4 --humans 2 --bots 2 --crystals --level 6 --strength 0 --reconnect 3000 --pause 5000'),
+    # Iron Man, Quan Vu, Captain and Mermaid (batch gen), with Gundams, players and bots.
+    ('gen_players_map34', 'rust', f'--bots 0 --humans 6 --player-tanks --tanks {GEN_PLAYERS} --map 34 --inputs 1 '
+     '--seed c22 --meet 100 --skill-targets --aim --reconnect 4000 --pause 6000'),
+    ('gen_players_map4_crystals', 'rust', f'--bots 0 --humans 4 --player-tanks --tanks {GEN_PLAYERS_4} --map 4 '
+     '--inputs 1 --seed c23 --meet 150 --skill-targets --aim --crystals --pause 5000'),
+    ('gen_bots_map34', 'rust', f'{GEN_BOTS} --map 34 --inputs 2 --seed c24 --difficulty hard,nightmare --meet 150 '
+     '--skill-targets --aim --seconds 110'),
+    ('gen_bots_map4', 'rust', f'{GEN_BOTS_4} --map 4 --inputs 2 --seed c25 --humans 2 --difficulty nightmare,normal '
+     '--skill-targets --aim --crystals --pause 4000 --seconds 110'),
     # Rooms for the Python engine: bots with another policy or another tank, a player with
     # a tank that is not a Gundam, a map with other rules.
     ('fallback_elite_bots', 'python', f'{BOTS.replace("legacy", "elite_v1")} --map 34 --seconds 30 --seed 41'),
