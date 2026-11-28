@@ -3,7 +3,8 @@ import {M4Connection} from './m4.js';
 import {createMetaState,applyMetaPacket,snapshotMetaState} from './m8_meta_state.js';
 import {createCrystalState,applyCrystalPacket,snapshotCrystalState} from './m8_crystal_state.js';
 import {createAccountState,applyAccountPacket} from './m8_account_state.js';
-import {createFlowPresentation,reduceFlowPacket,beginLocalLoad,updateLocalLoad} from './m8_flow_state.js';
+import {createFlowPresentation,reduceFlowPacket,beginLocalLoad,updateLocalLoad,localLoadPercent} from './m8_flow_state.js';
+import {encodeLoadProgress} from './scene_protocol.js';
 import {encodePrimaryTank,encodeStrengthenTank,encodeAdvanceTank,encodeEquipSkin,encodeEquipHalo,encodeRenameCharacter,
   encodeUseCosmetic,encodePlayerSettingFlags,encodePlayerOptions} from './m8_meta_protocol.js';
 import {encodePurchase,encodeGuildAction} from './m8_account_protocol.js';
@@ -36,11 +37,19 @@ export class M8Connection extends M4Connection {
       const begun=beginLocalLoad(this.state.flow,{generation:this.generation,
         sceneId:scene.sceneId,mapId:scene.mapId});
       this.state.flow=begun.state;this.update();
-      const token=begun.token;
+      const token=begun.token;let sent=-1;
       const progress=values=>{
         if(generation!==this.generation||scene!==this.state.play.scene)return;
         const next=updateLocalLoad(this.state.flow,token,values);
-        if(next!==this.state.flow){this.state.flow=next;this.update();}
+        if(next===this.state.flow)return;
+        this.state.flow=next;
+        // The discovered asset total can grow; never move the shared bar back.
+        const percent=localLoadPercent(next.localLoad);
+        if(percent>sent&&this.gate&&next.localLoad.stage!=='waiting-server'){
+          sent=percent;
+          this.gate.send(encodeLoadProgress(scene.sceneId,accountId,Math.max(0,this.state.latencyMs||0),percent));
+        }
+        this.update();
       };
       try {
         const prepared=await prepareScene(scene,accountId,progress);

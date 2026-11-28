@@ -651,6 +651,11 @@ class BattleService:
         match.states[profile]['battle']['loaded']=progress
         packet=(1709,struct.pack('<III',profile,15,progress))
         self._fanout(match,[packet],loading=True)
+        # A loading screen opened after peers reported still needs their rates;
+        # bots have no load step, so they are always reported as loaded.
+        rates=[(1709,struct.pack('<III',ident,15,match.loaded[ident])) for ident in match.states if ident!=profile]
+        rates+=[(1709,struct.pack('<III',bot['acct_id'],10,100)) for bot in match.state['bots']]
+        self._queue_for(match,profile,rates)
 
     def entry(self,profile):
         return self._call('entry',int(profile))

@@ -156,6 +156,19 @@ export function beginLocalLoad(state, {generation, sceneId, mapId} = {}) {
 
 const LOAD_STAGES = new Set(['catalog', 'assets', 'interface', 'graphics', 'waiting-server', 'ready', 'error']);
 
+/** Native C605 percent for observed local work. Asset reads fill 0-85 and
+ * texture warm-up 85-99. 100 stays reserved for the final C605 -> C552 gate. */
+export function localLoadPercent(load) {
+  const part = (from, to, total = load.total) => from + (total > 0 ? Math.floor((to - from) * Math.min(1, load.completed / total)) : 0);
+  switch (load?.stage) {
+    case 'assets': return part(0, 85, Math.max(load.total || 0, load.expected || 0));
+    case 'interface': return 85;
+    case 'graphics': return part(85, 99);
+    case 'waiting-server': case 'ready': return 99;
+    default: return 0;
+  }
+}
+
 /** Counts must describe observed work; null total keeps the UI indeterminate. */
 export function updateLocalLoad(state, token, update = {}) {
   const current = state?.localLoad?.token;
@@ -167,7 +180,7 @@ export function updateLocalLoad(state, token, update = {}) {
     if (!LOAD_STAGES.has(update.stage)) throw new RangeError('Unknown asset loading stage');
     next.stage = update.stage;
   }
-  for (const field of ['completed', 'total']) {
+  for (const field of ['completed', 'total', 'expected']) {
     if (Object.hasOwn(update, field)) {
       if (update[field] !== null && !uint(update[field])) throw new RangeError('Invalid observed load count');
       next[field] = update[field];

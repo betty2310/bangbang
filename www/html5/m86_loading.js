@@ -7,6 +7,7 @@ import {element,assetImage,actionButton,setText,nativeText} from './m8_ui_helper
 import {isPveMap} from './m81314_protocol.js';
 import {RESULT_ART} from './m81316_result_art.js';
 import {isWorldBossScene,WORLD_BOSS_MAP} from './m81330_protocol.js';
+import {localLoadPercent} from './m8_flow_state.js';
 
 const at=(node,x,y,w,h)=>{Object.assign(node.style,{position:'absolute',left:`${x}px`,top:`${y}px`});
   if(w!=null)node.style.width=`${w}px`;if(h!=null)node.style.height=`${h}px`;return node;};
@@ -204,9 +205,19 @@ export class M86LoadingView {
     if(mapAsset&&this.map.getAttribute('src')!==mapAsset.url)this.map.src=mapAsset.url;
     this.map.hidden=!mapAsset;setText(this.title,pve?.title||map?.name||(flow.mapId===19?'Robo':`Bản đồ ${flow.mapId??''}`));
     const load=flow.localLoad;
-    const stage={catalog:'Đang đọc dữ liệu trận…',assets:'Đang tải hình ảnh và âm thanh…',interface:'Đang chuẩn bị trận…',graphics:'Đang chuẩn bị hiệu ứng…',
+    const stage={catalog:'Đang đọc dữ liệu trận…',assets:'Đang tải hình ảnh và âm thanh…',interface:'Đang chuẩn bị giao diện…',graphics:'Đang chuẩn bị hiệu ứng…',
       'waiting-server':'Đang chờ người chơi…',ready:'Sẵn sàng vào trận',error:'Không tải được trận'}[load?.stage]||'Đang chuẩn bị trận…';
-    setText(this.status,load?.error?stage+'\n'+load.error:stage);
+    let detail='';
+    if(load?.error)detail=load.error;
+    else if(['assets','interface','graphics'].includes(load?.stage)){
+      // Same percent this client reports to the room, so text and own bar agree.
+      const count=load.completed==null?'':load.stage==='graphics'?` · ${load.completed} / ${load.total} hình ảnh`:` · ${load.completed} tài nguyên`;
+      detail=`${localLoadPercent(load)}%${count}`;
+    } else if(load?.stage==='waiting-server'||load?.stage==='ready'){
+      const waiting=[...this.bars.keys()].filter(id=>id!==state.accountId&&loadingProgress(flow,id).loaded!==100).length;
+      detail=waiting?`Còn ${waiting} người chơi đang tải`:'Đang vào trận…';
+    }
+    setText(this.status,detail?stage+'\n'+detail:stage);
     this.status.classList.toggle('m86-loading-error',!!load?.error);
     this.status.title=load?.completed!=null?`${load.completed} / ${load.total} tài nguyên đã tải và kiểm tra`:'';
     this.exit.disabled=!!state.play.busy;

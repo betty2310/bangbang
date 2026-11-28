@@ -20,6 +20,8 @@ import {loadM81335Skins,mergeM81335Menus} from './m81335_skins.js';
 import {loadM81335Icons,mergeM81335IconsMenus} from './m81335_icons.js';
 import {loadM81338LevelLooks,mergeM81338LevelLooksMenus,m81338VisualExternal} from './m81338_level_looks.js';
 
+const READS_KEY='bb.battleLoadReads';
+
 /** Counts completed native hash-verified reads during the inherited asset gate.
  * The discovered total can grow. No timer or native progress packet is invented.
  */
@@ -33,11 +35,15 @@ export class M8BattleAssets extends M7Assets {
     this.outsidePrepareQueue=operation;return operation;
   }
   async prepareOutsideScene(scene,accountId,progress) {
-    const load={progress,seen:new Set(),done:new Set(),at:0};this.outsideLoad=load;
+    // Reads are discovered one dependency step at a time, so the observed total
+    // tracks the completed count. The last scene's read count scales the bar.
+    let expected=600;try{expected=Number(localStorage.getItem(READS_KEY))||expected;}catch{}
+    const load={progress:values=>progress({...values,expected}),seen:new Set(),done:new Set(),at:0};this.outsideLoad=load;
     progress({stage:'catalog',completed:null,total:null});
     try {
       const result=await super.prepareScene(scene,accountId);
       await prepareM83BattleHalo(this,result,scene);
+      if(this.outsideLoad===load&&load.done.size)try{localStorage.setItem(READS_KEY,String(load.done.size));}catch{}
       if(this.outsideLoad===load)progress({stage:'interface',completed:load.done.size,total:load.seen.size});
       return result;
     } finally {if(this.outsideLoad===load)this.outsideLoad=null;}
