@@ -876,6 +876,12 @@ impl Arena {
             if tanks::rules_for(bot.tank_id).is_none() {
                 return unsupported(format!("tank {}", bot.tank_id));
             }
+            // The jump of Star-Lord sets `info['untargetable']` and `info['damage_immune']`, and
+            // the info of a bot is its dictionary in state['bots'], which the room saves.
+            // server/rust_arena.py copies only the HP of a bot to that dictionary.
+            if bot.tank_id == tanks::starlord::TANK {
+                return unsupported("a bot Star-Lord (the adapter does not save the info keys of its jump)");
+            }
             if !(1..=2).contains(&bot.camp) {
                 return unsupported("a bot without a camp");
             }
