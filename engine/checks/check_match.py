@@ -68,6 +68,14 @@ K04_PLAYERS = ','.join([HULK, WUKONG, LUFFY, GUNDAM, GUNDAM, EDWINA, OX, HULK, G
 K04_PLAYERS_4 = ','.join([EDWINA, OX, GUNDAM, GUNDAM, GUNDAM, WUKONG, LUFFY, GUNDAM, GUNDAM, GUNDAM])
 K04_BOTS = '--policy legacy --tanks ' + ','.join([HULK, WUKONG, LUFFY, EDWINA, OX] * 2)
 K04_BOTS_4 = '--policy legacy --tanks ' + ','.join([OX, EDWINA, LUFFY, WUKONG, HULK] * 2)
+# The tanks of the batch k05 (bot kit bot_ai05): Zhao Yun, Lu Bu, Zoro, Sword God, Kirito and Mulan.
+ZHAO_YUN, LU_BU, ZORO, SWORD_GOD, KIRITO, MULAN = ('10000067', '10000075', '10000077', '10000081', '10000096',
+                                                   '10000099')
+K05_OPTIONS = '--player-tanks --skill-targets --aim --origin-attacks'
+K05_PLAYERS = ','.join([ZHAO_YUN, LU_BU, ZORO, SWORD_GOD, KIRITO, MULAN] + [ZHAO_YUN, LU_BU, ZORO, SWORD_GOD])
+K05_PLAYERS_4 = ','.join([KIRITO, SWORD_GOD, MULAN, ZORO, GUNDAM, LU_BU, ZHAO_YUN, KIRITO, SWORD_GOD, MULAN])
+K05_BOTS = '--policy legacy --tanks ' + K05_PLAYERS
+K05_BOTS_4 = '--policy legacy --tanks ' + ','.join(([MULAN, KIRITO, SWORD_GOD, ZORO, LU_BU, ZHAO_YUN] * 2)[:10])
 # Ten Gundams, the bots with the policy elite_v1 (Bot V3).
 ELITE = BOTS.replace('legacy', 'elite_v1')
 # (name, engine that must run the room, options of record_match.py)
@@ -154,6 +162,16 @@ CASES = (
      '--difficulty hard,nightmare --meet 150 --seconds 80 --pause 1893'),
     ('k04_bots_map4', 'rust', f'{K04_BOTS_4} {K04_OPTIONS} --map 4 --inputs 2 --seed c43 --humans 2 '
      '--difficulty nightmare,normal --crystals --seconds 80 --pause 2775'),
+    # Zhao Yun, Lu Bu, Zoro, Sword God, Kirito and Mulan (batch k05). Each pause comes when several of
+    # these tanks channel, leap, vanish, dash or hold a sword field, and a Mulan can cast its second R.
+    ('k05_players_map34', 'rust', f'--bots 0 --humans 6 --tanks {K05_PLAYERS} {K05_OPTIONS} --map 34 --inputs 1 '
+     '--seed c51 --meet 100 --attack .8 --seconds 80 --pause 1051 --reconnect 2279'),
+    ('k05_players_map4_crystals', 'rust', f'--bots 0 --humans 6 --tanks {K05_PLAYERS_4} {K05_OPTIONS} --map 4 '
+     '--inputs 1 --seed d51 --meet 100 --attack .8 --crystals --seconds 80 --pause 2201 --reconnect 324'),
+    # A bot Kirito vanishes at the pause (info keys untargetable and damage_immune of a bot).
+    ('k05_bots_map34', 'rust', f'{K05_BOTS} --aim --map 34 --inputs 3 --seed c1 --seconds 80 --pause 748'),
+    ('k05_bots_map4', 'rust', f'{K05_BOTS_4} --player-tanks --skill-targets --aim --crystals --map 4 --inputs 2 '
+     '--seed c52 --humans 2 --difficulty nightmare,hard --seconds 80 --pause 569'),
     # Bots with the policy elite_v1: the team orders, the fights in contact, the held basic
     # attack, the route search of a bot that is off the grid, and a pause (the times move).
     ('elite_5v5_map34', 'rust', f'{ELITE} --map 34 --inputs 3 --seed b0'),
