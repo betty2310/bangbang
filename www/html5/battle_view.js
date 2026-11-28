@@ -22,6 +22,7 @@ import {RoboHud} from './m7_robo_hud.js';
 import {RoboWorld} from './m7_robo_world.js';
 import {NativeBodyDisplay} from './m71_body_display.js';
 import {nativeSkillPresentation} from './m7_skill_presentation.js';
+import {ControlEffects} from './m81360_control_fx.js';
 import {M7SkillNames} from './m7_skill_names.js';
 import {NativeStatusPresentation, isNativeSpeedBuff} from './m72_status_presentation.js';
 import {NativeSpeedTrail} from './m72_speed_trail.js';
@@ -117,6 +118,7 @@ export class BattleView {
     this.companionClocks=new Map();
     this.pveBossHud=new PveBossHud();
     this.nativeStatuses = new Map(); this.nativeSpeedTrails = new Map(); this.nativeCannons = new Map();
+    this.controlFx = new ControlEffects(this);
     this.spectator = new SpectatorCamera();
     this.teamHud = new BattleTeamHud($('battle-team-roster'), accountId => {
       if (this.client.state.phase === 'ready'
@@ -262,6 +264,7 @@ export class BattleView {
       this.nativeBodies.clear(); this.companionClocks.clear(); this.skillNames?.reset();
       this.pveBossHud.reset();
       this.nativeStatuses.clear(); this.nativeSpeedTrails.clear(); this.nativeCannons.clear();
+      this.controlFx.reset();
       this.lastFrameAt = null;
       this.effects.reset(); this.sceneItems.reset();
       this.surface.clear(); this.context.clearRect(0, 0, this.width || 1, this.height || 1);
@@ -337,6 +340,7 @@ export class BattleView {
       this.nativeBodies.clear(); this.companionClocks.clear(); this.skillNames?.reset();
       this.pveBossHud.reset();
       this.nativeStatuses.clear(); this.nativeSpeedTrails.clear(); this.nativeCannons.clear();
+      this.controlFx.reset();
       this.error = null; this.resultSeen = null; this.animationStart = now;
       this.postmatch.reset(); this.postmatch.warmResultArt(); this.resultViewport = null;
       this.spectator.reset(); this.teamHud.clear();
@@ -453,7 +457,7 @@ export class BattleView {
         if (!liveActorIds.has(id) || actor?.lifeEpoch !== epoch
             || (actorAppearance(this.prepared.catalog, actor, state).transition?.sequence ?? 0) !== change) this.bodyTimelines.delete(key);
       }
-      for (const records of [this.nativeBodies, this.nativeStatuses, this.nativeSpeedTrails, this.nativeCannons,this.companionClocks]) for (const key of records.keys()) {
+      for (const records of [this.nativeBodies, this.nativeStatuses, this.nativeSpeedTrails, this.nativeCannons,this.companionClocks,this.controlFx.trackers]) for (const key of records.keys()) {
         const [id, epoch] = String(key).split(':').map(Number);
         const actor = state.actors[String(id)] || state.objects[String(id)];
         // Native updateVisible hides the actor without releasing its body.
@@ -855,11 +859,20 @@ export class BattleView {
     const presentation = this.roboActive ? nativeSkillPresentation(actor, catalog.buffs, now,
       {ctank}) : {componentScale: 1, objectScale: 1};
     this.positions.get(actor.objectId).presentation = presentation;
+    // Crowd control: a knock-up lifts the drawn tank above its ground point;
+    // the ground position, hitbox and life bar stay where the server put them.
+    const control = this.roboActive ? this.controlFx.sample(actor, lifeKey, catalog.buffs, now) : null;
+    const lifted = control?.lift.height ? {...position, y: position.y - control.lift.height} : position;
+    this.positions.get(actor.objectId).control = control && {height: control.lift.height,
+      kinds: [...control.controls.keys()], tint: control.tintKind};
     const screen = this.roboActive ? this.screenPoint(position.x, position.y) : null;
-    const transform = (scale, draw) => this.roboActive ? this.surface.withTransform(screen.x, screen.y, scale, draw) : draw();
+    const liftedScreen = this.roboActive ? this.screenPoint(lifted.x, lifted.y) : null;
+    const transform = (scale, draw, at = screen) => this.roboActive ? this.surface.withTransform(at.x, at.y, scale, draw) : draw();
+    const liftScale = presentation.objectScale * (control?.lift.scale ?? 1);
     const bodyMoving = nativeBody ? nativeBody.moving : position.moving;
-    transform(presentation.objectScale, () => {
-      this.drawBuffs(actor, position, facing, cannon, now, true, alpha);
+    if (control) this.controlFx.drawGround(control, position, now, alpha);
+    transform(liftScale, () => {
+      this.drawBuffs(actor, lifted, facing, cannon, now, true, alpha);
       transform(presentation.componentScale, () => {
         let bodyDraw, engineDraw, cannonDraw;
         const row = this.positions.get(actor.objectId);
@@ -869,13 +882,15 @@ export class BattleView {
             const result = this.surface.withColorMatrix(filter.matrix, () => draw(1), {alpha, key: `${lifeKey}:${component}`});
             row.nativeStatus.drawn[component] = result.drawn && result.applied;
             row.nativeStatus.applied[component] = result.applied ? filter.kind : null;
+          } else if (control?.tint) {
+            this.surface.withColorMatrix(control.tint, () => draw(1), {alpha, key: `${lifeKey}:${component}:cc`});
           } else draw(alpha);
         };
         const drawTrail = drawAlpha => {
           if (!speedTrail?.visible) return;
           const speed = this.prepared.statusCatalog.speedTrail;
           row.speedTrail.drawn = this.drawFrame(speed.asset, speed.frames[speedTrail.frame],
-            position.x, position.y, speedTrail.rotation, drawAlpha);
+            lifted.x, lifted.y, speedTrail.rotation, drawAlpha);
           this.recordResourceDraw(`speed:${lifeKey}:${speedTrail.generation}`,
             {...speed, source: speed.asset}, speedTrail.frame, now, row.speedTrail.drawn,
             {kind: 'speedTrail', objectId: actor.objectId, lifeEpoch: actor.lifeEpoch,
@@ -883,23 +898,28 @@ export class BattleView {
         };
         filtered('body', drawAlpha => {
           if (speedTrail?.layer === 'under-body') drawTrail(drawAlpha);
-          bodyDraw = this.drawPart(appearance.body, position.x, position.y, facing, bodyMoving, now,
+          bodyDraw = this.drawPart(appearance.body, lifted.x, lifted.y, facing, bodyMoving, now,
             lastFire, drawAlpha, {key: bodyKey, startedAt: transition?.receivedAt,
               native: nativeBody, rushing: nativeBody?.rushing, frozen: nativeStatus?.staticState ?? flags.staticState});
-          engineDraw = appearance.engine ? this.drawPart(appearance.engine, position.x, position.y, facing, bodyMoving, now,
+          engineDraw = appearance.engine ? this.drawPart(appearance.engine, lifted.x, lifted.y, facing, bodyMoving, now,
             null, drawAlpha, {startedAt: transition?.receivedAt ?? actor.lastSnapshotAt}) : null;
           if (speedTrail?.layer !== 'under-body') drawTrail(drawAlpha);
         });
         filtered('cannon', drawAlpha => {
-          cannonDraw = this.drawPart(appearance.cannon, position.x, position.y, cannon, position.moving, now,
+          cannonDraw = this.drawPart(appearance.cannon, lifted.x, lifted.y, cannon, position.moving, now,
             componentFire, drawAlpha, {startedAt: transition?.receivedAt, cannon: nativeCannon});
         });
         this.positions.get(actor.objectId).components = {body: bodyDraw, engine: engineDraw, cannon: cannonDraw};
-      });
+      }, liftedScreen);
+    }, liftedScreen);
+    transform(presentation.objectScale, () => {
       if(ctank&&!shadow)this.positions.get(actor.objectId).companion=drawCompanion(this,actor,position,now,alpha);
-      this.drawBuffs(actor, position, facing, cannon, now, false, alpha);
+    });
+    transform(liftScale, () => this.drawBuffs(actor, lifted, facing, cannon, now, false, alpha), liftedScreen);
+    transform(presentation.objectScale, () => {
       if (this.roboActive) this.roboWorld.drawActor(actor, state, now);
     });
+    if (control) this.controlFx.drawOverhead(control, position, now, alpha);
   }
 
   drawBuffs(actor, position, facing, cannon, now, bottom, alpha, staticNpc = false) {
