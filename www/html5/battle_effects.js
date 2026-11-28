@@ -68,6 +68,40 @@ export function resourceSequence(store, resource, {kind = 'movie', exhibit = nul
 
 const STALE_SOUND_MS = 1000;
 
+// A bullet that flies its full range without contact gets `expired_bullets`
+// from the server, not a blow. The original BulletExhibit table has no
+// end-of-range movie. This short mark shows the player where the range
+// ended: a ground ring and small sparks of the bullet's own sprite at the
+// exact range point, without the explosion, sound or shake of a hit.
+export const RANGE_FIZZLE_MS = 450;
+const RANGE_CORE_FADE_MS = 300;
+const RANGE_SPARKS = 6;
+// Packet timing jitter: an expiry this close to the flight end is the range end.
+// Shield blocks, absorbs and lost homing targets end earlier and stay silent.
+const RANGE_END_SLACK_MS = 150;
+const MAX_RANGE_FIZZLES = 48;
+
+/** True when an expired bullet stopped at its range end, not mid-flight. */
+export function reachedRangeEnd(bullet, now) {
+  if (!(bullet.speed > 0) || bullet.speed >= 32767) return false; // Instant beams are not flights.
+  const range = Math.hypot(bullet.destX - bullet.startX, bullet.destY - bullet.startY);
+  const flown = (Math.min(now, bullet.frozenAt ?? now) - bullet.startedAt) * bullet.speed / 1000;
+  return range > 0 && flown >= range - bullet.speed * RANGE_END_SLACK_MS / 1000;
+}
+
+let rangeRingSource = null;
+/** White ring with a thin dark edge, so it reads on light and dark maps. */
+function rangeRing() {
+  if (rangeRingSource) return rangeRingSource;
+  const canvas = document.createElement('canvas'), c = canvas.getContext('2d');
+  canvas.width = canvas.height = 64;
+  for (const [width, radius, color] of [[5, 27, 'rgba(0,0,0,.35)'], [3, 26, 'rgba(255,255,255,.95)']]) {
+    c.lineWidth = width; c.strokeStyle = color;
+    c.beginPath(); c.arc(32, 32, radius, 0, Math.PI * 2); c.stroke();
+  }
+  return rangeRingSource = canvas;
+}
+
 export class BattleEffects {
   constructor(store, onSound = () => {}, onShake = () => {}) {
     // Hidden tabs pause RAF while packets keep arriving. On return, events
@@ -80,6 +114,7 @@ export class BattleEffects {
 
   reset() {
     this.effects = []; this.floats = []; this.feed = []; this.lastFire = new Map();
+    this.rangeFizzles = []; this.rangeFizzled = 0;
     this.history = []; this.nextId = 0; this.played = 0; this.completed = 0;
     this.normalClock = new NativeEffectClock();
     this.chargeSkills = new Map(); this.unstableSkills = new Map();
@@ -230,6 +265,8 @@ export class BattleEffects {
           this.onShake(Number(exhibit.nShakeType), bullet.objectId, now);
         }
         if (Number(exhibit?.nBulletLoopType) !== 2) retireProjectile(state, bullet.bulletId);
+      } else if (event.kind === 'projectileRemoved' && event.reason === 'expired') {
+        this.addRangeFizzle(event.bullet, now, state, geometry);
       } else if (event.kind === 'objectRemoved') {
         const object = event.objectState || state.objects?.[String(event.objectId)];
         this.lastFire.delete(event.objectId);
@@ -321,6 +358,53 @@ export class BattleEffects {
     this.staleEvent = false;
   }
 
+  addRangeFizzle(bullet, now, state, geometry) {
+    if (!reachedRangeEnd(bullet, now)) return;
+    const catalog = this.store.catalog, exhibit = bulletExhibit(catalog, bullet, state);
+    // A link bullet is a rope from the caster, not a flying sprite.
+    if (!exhibit || Number(exhibit.nBulletLoopType) === 2) return;
+    const sequence = resourceSequence(this.store, exhibit.resources?.szBulletImage, {kind: 'bullet', exhibit});
+    if (!sequence) return;
+    // The wire destination is the exact range point. The client keeps the
+    // bullet on its ray until this packet, so it can be drawn past that point.
+    const destination = projectileDestination(bullet, catalog.skills[String(bullet.templateId)], geometry);
+    const visual = visualProjectilePosition(bullet, now, destination), end = {x: bullet.destX, y: bullet.destY};
+    const past = Math.hypot(visual.x - bullet.startX, visual.y - bullet.startY)
+      >= Math.hypot(end.x - bullet.startX, end.y - bullet.startY);
+    const rotation = angle(bullet.startX, bullet.startY, destination.x, destination.y);
+    const lastFrame = Number(exhibit.nBulletLoopType) === 0 ? sequence.frames.length - 1 : null;
+    this.rangeFizzles.push({sequence, core: past ? end : visual, end, rotation, startedAt: now,
+      bulletStartedAt: bullet.startedAt, lastFrame, layer: exhibitLifecycle(exhibit).layer});
+    this.rangeFizzled += 1;
+    if (this.rangeFizzles.length > MAX_RANGE_FIZZLES) this.rangeFizzles.shift();
+  }
+
+  drawRangeFizzles(layer, now, drawSequence, drawRing) {
+    this.rangeFizzles = this.rangeFizzles.filter(fizzle => {
+      const age = now - fizzle.startedAt;
+      if (age >= RANGE_FIZZLE_MS) return false;
+      const t = age / RANGE_FIZZLE_MS, ease = 1 - (1 - t) ** 2;
+      const {sequence, rotation, core, end} = fizzle;
+      // The ring lies on the ground under the tanks and marks the range point.
+      if (drawRing) drawRing(rangeRing(), end.x, end.y, .5 + ease, .9 * (1 - t));
+      if (fizzle.layer !== layer) return true;
+      const index = fizzle.lastFrame ?? timelineSample(sequence.frames.length,
+        now - fizzle.bulletStartedAt, sequence.frameMs, true).index;
+      // The bullet stops where it is and burns out: it shrinks and fades.
+      const fade = Math.min(1, age / RANGE_CORE_FADE_MS);
+      if (fade < 1) drawSequence(sequence, index, core.x, core.y, rotation, (1 - fade) ** 1.5,
+        {scaleX: 1 - .5 * fade, scaleY: 1 - .5 * fade});
+      // Small copies of the bullet fly out from the range point as sparks,
+      // so they keep the bullet's colors without a pixel read.
+      for (let i = 0; i < RANGE_SPARKS; i++) {
+        const direction = rotation + i * Math.PI * 2 / RANGE_SPARKS, radius = 4 + 22 * ease;
+        drawSequence(sequence, index, end.x + Math.sin(direction) * radius, end.y - Math.cos(direction) * radius,
+          direction, .9 * (1 - t), {scaleX: .3, scaleY: .3});
+      }
+      return true;
+    });
+  }
+
   sceneItemSound(event, object, state, field, kind) {
     const template = sceneItemTemplate(this.store.catalog, object);
     const selfCamp = event.selfCamp ?? state.actors[String(state.selfObjectId)]?.camp;
@@ -374,8 +458,9 @@ export class BattleEffects {
       {eventKey: `${event.id}:death`, kind: 'death', objectId: event.objectId, sourceSequence: event.sourceSequence});
   }
 
-  draw(layer, now, drawSequence) {
+  draw(layer, now, drawSequence, drawRing = null) {
     const normalTick = this.normalClock.sample(now);
+    this.drawRangeFizzles(layer, now, drawSequence, drawRing);
     this.effects = this.effects.filter(effect => {
       if (effect.layer !== layer) return true;
       let sample, hideAtCompletion = false;
@@ -426,6 +511,7 @@ export class BattleEffects {
         : effect.sequence.frames.length * effect.sequence.frameMs,
       firstDrawAt: effect.firstDrawAt, framesDrawn: effect.framesDrawn})),
       history: structuredClone(this.history), played: this.played, completed: this.completed,
+      rangeFizzled: this.rangeFizzled, rangeFizzlesActive: this.rangeFizzles.length,
       normalClock: this.normalClock.snapshot(),
       announcer: this.announcer.snapshot(), offlinePve: this.offlinePve.snapshot()};
   }

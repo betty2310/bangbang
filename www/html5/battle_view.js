@@ -253,7 +253,7 @@ export class BattleView {
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.audio.stopAll(); });
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe($('battle-stage'));
-    this.drawSequence = this.drawSequence.bind(this);
+    this.drawSequence = this.drawSequence.bind(this); this.drawGroundRing = this.drawGroundRing.bind(this);
     this.frame = this.frame.bind(this); this.raf = requestAnimationFrame(this.frame);
   }
 
@@ -427,7 +427,7 @@ export class BattleView {
       this.drawMap();
       this.effects.draw('map-base', now, this.drawSequence);
       drawNativeFlags(this,state,now);
-      this.effects.draw('below-actors', now, this.drawSequence);
+      this.effects.draw('below-actors', now, this.drawSequence, this.drawGroundRing);
       this.drawProjectiles(state, now, 'below-actors');
       this.drawPortals(state, now);
       // ActiveObjectLayer puts itemLayer under tankLayer. Native zero-HP
@@ -593,6 +593,13 @@ export class BattleView {
       // Older descriptors have no fill tag and retain their established path.
       ...([0x42,0x43].includes(frame.sourceFillType)?{bitmapSmoothing:false}:{})});
     return true;
+  }
+
+  /** A square canvas mark centred on a world point, such as a range ring. */
+  drawGroundRing(source, x, y, scale, alpha) {
+    const screen = this.screenPoint(x, y), size = source.width * scale * this.camera.zoom;
+    this.surface.draw(source, {sw: source.width, sh: source.height, x: screen.x, y: screen.y,
+      width: size, height: size, alpha});
   }
 
   drawSequence(sequence, index, x, y, rotation = 0, alpha = 1, {autoCenter = false,scaleX=1,scaleY=1} = {}) {
