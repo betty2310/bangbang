@@ -27,11 +27,14 @@ pub(crate) mod batch05;
 pub(crate) mod baymax;
 pub(crate) mod captain;
 pub(crate) mod chopper;
+pub(crate) mod chudu;
 pub(crate) mod edwina;
 pub(crate) mod common;
 pub(crate) mod diaochan;
 pub(crate) mod elsa;
+pub(crate) mod firegod;
 pub(crate) mod fox;
+pub(crate) mod gilgamesh;
 pub(crate) mod giong;
 pub(crate) mod groot;
 pub(crate) mod gundam;
@@ -43,6 +46,7 @@ pub(crate) mod kirito;
 pub(crate) mod legolas;
 pub(crate) mod lubu;
 pub(crate) mod luffy;
+pub(crate) mod medusa;
 pub(crate) mod mermaid;
 pub(crate) mod mulan;
 pub(crate) mod ox;
@@ -612,6 +616,10 @@ pub(crate) static ALL: &[&TankRules] = &[
     &fox::RULES,
     &elsa::RULES,
     &hikari::RULES,
+    &medusa::RULES,
+    &gilgamesh::RULES,
+    &firegod::RULES,
+    &chudu::RULES,
 ];
 
 /// The kit of a tank, or `None` when the engine does not have it.
