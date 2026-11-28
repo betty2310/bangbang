@@ -15,8 +15,8 @@
 use crate::geometry::{dist, Point};
 
 use super::bots::{perform, Brain, Observation};
-use super::tanks::{Flag, TankState};
-use super::{Arena, Id, Ms, Out, R};
+use super::tanks::{ironman, quanvu, Flag, TankState};
+use super::{Arena, Id, Ms, Out, CTX, R};
 
 /// One skill that a kit tries: `(slot, point, ident)` of the Python kit.
 pub type Choice = (u8, Point, Id);
@@ -203,11 +203,80 @@ fn generic_choices(arena: &mut Arena, i: usize, _: &mut Brain, fight: &Fight) ->
                 slots.push((2, ident));
             }
         }
-        _ => {
-            // Iron Man, Quan Vu, Captain and Mermaid come with their tank files.
+        10000001 => {
+            if distance < 600.0 {
+                slots.push((1, ident));
+            }
+            if distance < 650.0 {
+                slots.push((10, ident));
+            }
+            if distance < 550.0 && !fight.retreat && fight.allies.len() >= 2 {
+                slots.push((2, ident));
+            }
         }
+        10000056 => {
+            if distance <= 288.0 && target.hp < 0.30 {
+                slots.push((2, ident));
+            }
+            if distance <= 216.0 {
+                slots.push((10, ident));
+            }
+            if (quanvu::e_second_until(arena, i) > fight.now && distance < 480.0) || (distance > 200.0 && !fight.retreat) {
+                slots.push((1, ident));
+            }
+        }
+        10000031 => {
+            // `min(allies, key=ratio)`: the first ally with the least part of its HP.
+            let mut weak: Option<(f64, usize)> = None;
+            for &ally in fight.allies {
+                let actor = &arena.actors[ally];
+                let ratio = actor.hp.div(&actor.max_hp, &CTX)?.to_f64();
+                if weak.is_none_or(|(least, _)| ratio < least) {
+                    weak = Some((ratio, ally));
+                }
+            }
+            if let Some((ratio, ally)) = weak {
+                if ratio < 0.6 {
+                    slots.push((10, arena.actors[ally].id));
+                }
+            }
+            let own = {
+                let actor = &arena.actors[i];
+                actor.hp.div(&actor.max_hp, &CTX)?.to_f64()
+            };
+            if fight.allies.len() > 1 && (own < 0.65 || fight.nearby.len() >= 2) {
+                slots.push((2, arena.actors[i].id));
+            }
+            if distance < 560.0 {
+                slots.push((1, ident));
+            }
+        }
+        10000065 => {
+            if distance < 600.0 {
+                slots.push((1, ident));
+            }
+            if distance < 620.0 {
+                slots.push((10, ident));
+            }
+            if distance < 750.0 && (fight.nearby.len() >= 2 || fight.retreat) {
+                slots.push((2, ident));
+            }
+        }
+        _ => {}
     }
     Ok(slots.into_iter().map(|(slot, ident)| (slot, dest, ident)).collect())
+}
+
+/// `_native_combat` with a `channel`: Iron Man turns its beam to `dest`
+/// (`actor.aim_bot_channel(dest, now)`); another tank aims its channel.
+fn generic_channel(arena: &mut Arena, i: usize, fight: &Fight) -> R<Option<Vec<Out>>> {
+    if arena.actors[i].info.tank_id == ironman::TANK {
+        if !(arena.actors[i].rules.flag)(arena, i, Flag::Channel) {
+            return Ok(None);
+        }
+        return Ok(Some(ironman::aim_bot_channel(arena, i, fight.dest, fight.now)?));
+    }
+    hold_channel(arena, i, fight)
 }
 
 /// The bot rules of a tank in no kit.
@@ -228,7 +297,7 @@ pub(crate) const DEFAULT: BotKit = BotKit {
     support_choices: no_support,
     decide: None,
     steer: no_steer,
-    channel: hold_channel,
+    channel: generic_channel,
     before_attack_check: no_packets,
     hold: no_hold,
     structure_choices: no_choices,
