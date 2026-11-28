@@ -376,7 +376,11 @@ pub(crate) fn cast(
         };
         let victim = &arena.actors[position];
         let range = arena.skill_row(skill)?.int("iRange")? as f64;
-        if !victim.alive() || victim.camp == camp || dist(start, arena.position_at(position, now)) > range {
+        if !victim.alive()
+            || victim.camp == camp
+            || arena.is_untargetable(position)?
+            || dist(start, arena.position_at(position, now)) > range
+        {
             return Ok(Vec::new());
         }
         dest = arena.position_at(position, now);
