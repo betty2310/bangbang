@@ -83,6 +83,15 @@ K06_PLAYERS = ','.join([THUY_TINH, SPONGE, ELSA, GUNDAM, DIAO_CHAN, FOX, HIKARI,
 K06_PLAYERS_4 = ','.join([ELSA, THUY_TINH, FOX, GUNDAM, GUNDAM, HIKARI, DIAO_CHAN, GUNDAM, GUNDAM, GUNDAM])
 K06_BOTS = '--policy legacy --tanks ' + ','.join([SPONGE, DIAO_CHAN, THUY_TINH, FOX, ELSA, HIKARI] * 2)
 K06_WATER = '--policy legacy --tanks ' + ','.join([THUY_TINH, LUFFY, ELSA, HIKARI, THUY_TINH, LUFFY, THUY_TINH, LUFFY, ELSA, HIKARI])
+# The tanks of the batch k07: Medusa, Gilgamesh, Fire God and Chu Du (bot kit bot_ai07).
+MEDUSA, GILGAMESH, FIRE_GOD, CHU_DU = '10000058', '10000088', '10000105', '10000112'
+K07_OPTIONS = '--player-tanks --skill-targets --aim'
+K07_PLAYERS = ','.join([MEDUSA, FIRE_GOD, CHU_DU, GILGAMESH, GUNDAM, MEDUSA, GILGAMESH, CHU_DU, FIRE_GOD, GUNDAM])
+K07_PLAYERS_4 = ','.join([CHU_DU, MEDUSA, FIRE_GOD, GILGAMESH, GUNDAM, FIRE_GOD, GILGAMESH, CHU_DU, MEDUSA, GUNDAM])
+K07_BOTS = '--policy legacy --tanks ' + ','.join([FIRE_GOD, CHU_DU, MEDUSA, GILGAMESH] * 2 + [FIRE_GOD, CHU_DU])
+# Against tanks that silence and stun: the channels and the prepared skills end early.
+K07_MIXED = '--policy legacy --tanks ' + ','.join([MEDUSA, GILGAMESH, FIRE_GOD, CHU_DU, MEDUSA,
+                                                   PANDA, GROOT, IRON_MAN, ZORO, CHOPPER])
 # Ten Gundams, the bots with the policy elite_v1 (Bot V3).
 ELITE = BOTS.replace('legacy', 'elite_v1')
 # (name, engine that must run the room, options of record_match.py)
@@ -192,6 +201,16 @@ CASES = (
     # A water wall of a Thuy Tinh cuts the push of a Luffy (melee_common.accept_water_reclip).
     ('k06_bots_map4_water', 'rust', f'{K06_WATER} {K06_OPTIONS} --map 4 --inputs 2 --humans 2 --seed a4 '
      '--difficulty hard,nightmare --seconds 120'),
+    # Medusa, Gilgamesh, Fire God and Chu Du (batch k07). The pauses come when a Medusa or a Chu Du
+    # prepares its skill or channels, a Gilgamesh throws its weapons, a Fire God leaps, and orbs
+    # and burns exist.
+    ('k07_players_map34', 'rust', f'--bots 0 --humans 6 --tanks {K07_PLAYERS} {K07_OPTIONS} --map 34 --inputs 1 '
+     '--seed c71 --meet 100 --seconds 80 --pause 2776 --reconnect 1691'),
+    ('k07_players_map4_crystals', 'rust', f'--bots 0 --humans 4 --tanks {K07_PLAYERS_4} {K07_OPTIONS} --map 4 '
+     '--inputs 1 --seed d71 --meet 100 --crystals --seconds 60 --pause 2765'),
+    ('k07_bots_map34', 'rust', f'{K07_BOTS} --map 34 --inputs 3 --seed c72 --seconds 80 --pause 711'),
+    ('k07_bots_map4_mixed', 'rust', f'{K07_MIXED} --map 4 --inputs 3 --seed c4 --difficulty hard,nightmare '
+     '--seconds 90'),
     # Bots with the policy elite_v1: the team orders, the fights in contact, the held basic
     # attack, the route search of a bot that is off the grid, and a pause (the times move).
     ('elite_5v5_map34', 'rust', f'{ELITE} --map 34 --inputs 3 --seed b0'),
