@@ -25,6 +25,7 @@ import time
 import uuid
 
 import battle_journal
+import rust_arena
 import storage
 
 log = logging.getLogger(__name__)
@@ -103,7 +104,8 @@ def prepare_navigation(config,human_states,bots):
 
 
 def install_navigation(arena,seed):
-    if seed is None:return
+    # Navigation is for the bots; a Rust arena has no bots.
+    if seed is None or getattr(arena,'engine',None)=='rust':return
     from bot_ai import Navigation
     signature=(tuple(arena.geometry.walls),tuple(arena.geometry.movement_walls),tuple(arena.geometry._walk_objects.items()))
     if seed[3]!=signature:return  # A map script changed initial occupancy.
@@ -550,7 +552,9 @@ class BattleService:
         with storage.for_profile(owner):
             # An explicit seed makes the room replayable from its journal.
             seed=self._reading(secrets.token_hex(16))
-            match.arena=BattleArena(canonical,clock=match.clock,rng=random.Random(int(seed,16)),bot_attacks=True)
+            # BB_ENGINE=rust: the Rust engine, when it has all the rules of this room.
+            match.arena=(rust_arena.create(canonical,match.clock,seed)
+                         or BattleArena(canonical,clock=match.clock,rng=random.Random(int(seed,16)),bot_attacks=True))
         install_navigation(match.arena,navigation_seed)
         self._persist(match)
         self.matches[room_id]=match
@@ -702,6 +706,11 @@ class BattleService:
         """
         real_ms=self._wall_ms()
         if real_ms==match.clock_ms:return
+        if getattr(match.arena,'engine',None)=='rust':
+            match.arena.rebase(real_ms-match.clock_ms)
+            match.clock_ms=real_ms;match.clock_remainder=0.0
+            match.last_real=self._monotonic()
+            return
         from battle_persistence import dump_arena,restore_arena
         arena=match.arena;seed=getattr(arena,'_multiplayer_navigation_seed',None)
         snapshot=dump_arena(arena)

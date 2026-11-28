@@ -124,6 +124,7 @@ def decode(text):
 
 
 def dump_arena(arena, now=None):
+    if getattr(arena,'engine',None)=='rust':return arena.dump()
     events = []
     for due,order,callback,args in arena.pending:
         owner = 0 if callback.__self__ is arena else callback.__self__.id
@@ -289,6 +290,7 @@ def restore_arena(state, text, clock=None):
 
 def resume_packets(arena, viewer=None):
     """Recreate ongoing scene objects without executing casts/damage again."""
+    if getattr(arena,'engine',None)=='rust':return arena.resume_packets(viewer or arena.player)
     now = arena.clock()
     player=viewer or arena.player
     packets = []

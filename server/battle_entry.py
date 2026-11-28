@@ -134,6 +134,8 @@ def entry_packets(state: dict, arena=None, viewer=None, *, wall_seconds=None) ->
     """
     if wall_seconds is None:
         wall_seconds = int(time.time())
+    if getattr(arena,'engine',None)=='rust':
+        return arena.entry_packets(viewer or arena.player,wall_seconds)
     room = state["room"]
     player=viewer or (arena.player if arena is not None else None)
     if room['map_id'] in PVE_MAPS or room['map_id']==40002:

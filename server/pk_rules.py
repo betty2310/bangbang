@@ -137,6 +137,7 @@ def death(arena,victim,now):
 
 
 def finish(arena,now):
+    if getattr(arena,'engine',None)=='rust':return arena.finish(now)
     if arena.geometry.id == 40002:
         from world_boss_mode import finish as boss_finish
         return boss_finish(arena,now)
@@ -168,6 +169,7 @@ def finish(arena,now):
 
 
 def settlement(arena):
+    if getattr(arena,'engine',None)=='rust':return arena.settlement()
     if arena.geometry.id in PVE_MAPS:
         from pve_rules import settlement as pve_settlement
         return pve_settlement(arena)

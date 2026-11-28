@@ -163,8 +163,10 @@ class Divergence(AssertionError):
 class Replay:
     """Feeds recorded readings to the battle code and checks each line it produces."""
 
-    def __init__(self, lines):
+    def __init__(self, lines, unchecked=()):
+        """unchecked: the kinds of output that must occur, but whose value is not compared."""
         self.lines = [line for line in lines if line['k'] != 'journal']
+        self.unchecked = frozenset(unchecked)
         self.cursor = 0
         self.failure = None
         self._event = None
@@ -197,9 +199,14 @@ class Replay:
             self._event = self._room = None
             if self.failure is None:
                 actual['t'] = event.tape[:event.position]
-                if actual != expected:
+                if self._checked(actual) != self._checked(expected):
                     self._fail('different readings, output or error in this event', actual)
                 self.cursor += 1
+
+    def _checked(self, line):
+        if not self.unchecked:
+            return line
+        return dict(line, out=[[kind, None if kind in self.unchecked else value] for kind, value in line.get('out', [])])
 
     def reading(self, value, room=None):
         event = self._event
@@ -220,7 +227,8 @@ class Replay:
             self._event.line['out'].append([kind, value])
             return
         actual = dict(k=kind, v=value)
-        if self.cursor >= len(self.lines) or self.lines[self.cursor] != actual:
+        expected = self.lines[self.cursor] if self.cursor < len(self.lines) else None
+        if expected != actual and not (kind in self.unchecked and expected and expected['k'] == kind):
             self._fail('different output', actual)
         self.cursor += 1
 
