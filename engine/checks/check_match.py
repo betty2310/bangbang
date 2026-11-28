@@ -38,6 +38,12 @@ GEN_PLAYERS = ','.join([IRON_MAN, QUAN_VU, GUNDAM, MERMAID, CAPTAIN, CAPTAIN, ME
 GEN_PLAYERS_4 = ','.join([QUAN_VU, QUAN_VU, GUNDAM, GUNDAM, GUNDAM, MERMAID, IRON_MAN, GUNDAM, GUNDAM, GUNDAM])
 GEN_BOTS = '--policy legacy --tanks ' + ','.join([IRON_MAN, QUAN_VU, CAPTAIN, MERMAID] * 2 + [IRON_MAN, QUAN_VU])
 GEN_BOTS_4 = '--policy legacy --tanks ' + ','.join([MERMAID, CAPTAIN, QUAN_VU, IRON_MAN] * 2 + [CAPTAIN, MERMAID])
+# The tanks of the batch k01: Panda, Chopper, Teddy, Legolas and Thach Sanh (bot kit bot_ai01).
+PANDA, CHOPPER, TEDDY, LEGOLAS, THACH_SANH = '10000003', '10000029', '10000032', '10000041', '10000063'
+K01_PLAYERS = ','.join([THACH_SANH, LEGOLAS, TEDDY, GUNDAM, GUNDAM, PANDA, CHOPPER, LEGOLAS, GUNDAM, GUNDAM])
+K01_PLAYERS_4 = ','.join([LEGOLAS, THACH_SANH, GUNDAM, GUNDAM, GUNDAM, GUNDAM, CHOPPER, GUNDAM, GUNDAM, GUNDAM])
+K01_BOTS = '--policy legacy --tanks ' + ','.join([PANDA, CHOPPER, TEDDY, LEGOLAS, THACH_SANH] * 2)
+K01_BOTS_4 = '--policy legacy --tanks ' + ','.join([CHOPPER, PANDA, LEGOLAS, THACH_SANH, TEDDY] * 2)
 # Ten Gundams, the bots with the policy elite_v1 (Bot V3).
 ELITE = BOTS.replace('legacy', 'elite_v1')
 # (name, engine that must run the room, options of record_match.py)
@@ -72,6 +78,19 @@ CASES = (
     # The pause comes when a bot Iron Man turns its beam.
     ('gen_bots_map4', 'rust', f'{GEN_BOTS_4} --map 4 --inputs 2 --seed c25 --humans 2 --difficulty nightmare,normal '
      '--skill-targets --aim --crystals --pause 3460 --seconds 110'),
+    # Panda, Chopper, Teddy, Legolas and Thach Sanh (batch k01). The pause comes when the Panda
+    # prepares its E and has its aura, and the reconnect later.
+    ('k01_players_map34', 'rust', f'--bots 0 --humans 6 --player-tanks --tanks {K01_PLAYERS} --map 34 --inputs 1 '
+     '--seed c7 --meet 100 --skill-targets --attack .8 --pause 184 --reconnect 2500 --seconds 90'),
+    # The pause comes when the Legolas prepares its R, with a Gundam.
+    ('k01_players_map4_crystals', 'rust', f'--bots 0 --humans 4 --player-tanks --tanks {K01_PLAYERS_4} --map 4 '
+     '--inputs 1 --seed c8 --meet 100 --skill-targets --attack .8 --crystals --pause 181 --seconds 80'),
+    # A bot Thach Sanh uses its Space on an obstacle (line 365) and its R under a stun.
+    ('k01_bots_map34', 'rust', f'{K01_BOTS} --map 34 --inputs 3 --seed c1 --difficulty hard,nightmare '
+     '--skill-targets --seconds 96'),
+    # The pause comes when a bot Panda prepares its Space on a target.
+    ('k01_bots_map4', 'rust', f'{K01_BOTS_4} --map 4 --inputs 2 --seed c4 --humans 2 --player-tanks '
+     '--difficulty nightmare,normal --skill-targets --crystals --pause 1064 --seconds 110'),
     # Bots with the policy elite_v1: the team orders, the fights in contact, the held basic
     # attack, the route search of a bot that is off the grid, and a pause (the times move).
     ('elite_5v5_map34', 'rust', f'{ELITE} --map 34 --inputs 3 --seed b0'),

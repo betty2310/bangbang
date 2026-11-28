@@ -23,11 +23,16 @@ use crate::geometry::Point;
 use super::{Actor, Arena, AttackKey, Flight, Id, Ms, Out, R};
 
 pub(crate) mod captain;
+pub(crate) mod chopper;
 pub(crate) mod common;
 pub(crate) mod gundam;
 pub(crate) mod ironman;
+pub(crate) mod legolas;
 pub(crate) mod mermaid;
+pub(crate) mod panda;
 pub(crate) mod quanvu;
+pub(crate) mod teddy;
+pub(crate) mod thachsanh;
 
 /// The state of a kit, of a custom event or of the custom keys of a projectile.
 ///
@@ -525,6 +530,11 @@ pub(crate) static ALL: &[&TankRules] = &[
     &quanvu::RULES,
     &captain::RULES,
     &mermaid::RULES,
+    &panda::RULES,
+    &chopper::RULES,
+    &teddy::RULES,
+    &legolas::RULES,
+    &thachsanh::RULES,
 ];
 
 /// The kit of a tank, or `None` when the engine does not have it.
