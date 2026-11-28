@@ -7,7 +7,7 @@ use crate::protocol::{self, Scene, Writer};
 
 use super::super::actor::{scene, Stat};
 use super::super::{dec, ActorEvent, Arena, ArenaError, Id, Motion, Ms, Out, CTX, R};
-use super::common::{aimed, enemies, in_cone, in_strip};
+use super::common::{accept_water_reclip, aimed, enemies, in_cone, in_strip};
 use super::{fields_refer, Action, DamageOpts, Flag, ShootOpts, TankRules, TankState, DEFAULT};
 use crate::tank_state;
 
@@ -68,12 +68,14 @@ pub(crate) struct Push {
     /// The cast serial of the shared `pairs` set.
     pub pairs: u32,
     pub wall: bool,
+    /// `water_motion_origin['motion']`: the motion before a water wall cut it.
+    pub water_origin: Option<Motion>,
 }
 tank_state!(LuffyEvent, |event, shift| {
     if let LuffyEvent::Push(push) = event {
         shift(&mut push.end);
         shift(&mut push.previous);
-        if let Some(motion) = &mut push.motion {
+        for motion in [&mut push.motion, &mut push.water_origin].into_iter().flatten() {
             shift(&mut motion.begin);
             shift(&mut motion.end);
         }
@@ -250,6 +252,7 @@ fn push(arena: &mut Arena, i: usize, target: usize, direction: Point, now: Ms, p
         motion,
         pairs,
         wall: wall.is_some() || dist(finish, requested) > 0.1,
+        water_origin: None,
     };
     let id = arena.actors[i].id;
     arena.queue_actor(id, now + duration.min(20), ActorEvent::Kit(Box::new(LuffyEvent::Push(event))));
@@ -278,11 +281,25 @@ fn push_step(arena: &mut Arena, i: usize, now: Ms, mut cast: Push) -> R<Vec<Out>
         return Ok(Vec::new());
     }
     if arena.actors[target].motion != cast.motion {
-        // A water wall may truncate an in-progress push (`accept_water_reclip`). Only
-        // Thuy Tinh records such a clip; this engine does not have that kit.
-        let mut packets = arena.remove_buff(target, 320_311, now)?;
-        packets.extend(arena.remove_buff(target, 320_321, now)?);
-        return Ok(packets);
+        // A water wall may truncate an in-progress push. Use its new endpoint and stop
+        // time, never continue the old collision path.
+        let motion = arena.actors[target].motion;
+        let accepted = motion.is_some_and(|motion| {
+            arena.actors[target].motion_kind == 1 && motion.end <= cast.end && arena.has(target, 320_311, now)
+        }) && accept_water_reclip(arena, target, cast.motion, &mut cast.water_origin);
+        match motion.filter(|_| accepted) {
+            Some(motion) => {
+                cast.motion = Some(motion);
+                cast.previous = cast.previous.max(motion.begin);
+                cast.end = motion.end;
+                cast.wall = true;
+            }
+            None => {
+                let mut packets = arena.remove_buff(target, 320_311, now)?;
+                packets.extend(arena.remove_buff(target, 320_321, now)?);
+                return Ok(packets);
+            }
+        }
     }
     let (start, end) = (arena.position_at(target, cast.previous), arena.position_at(target, now));
     let key = (arena.actors[target].id, arena.actors[target].generation);

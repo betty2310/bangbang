@@ -7,7 +7,7 @@ use crate::geometry::{dist, hypot, point_at, Point};
 use crate::protocol::Scene;
 
 use super::super::actor::{expired_bullet, id_bytes, scene};
-use super::super::{Arena, Flight, HitSet, Ms, Out, R};
+use super::super::{Arena, Flight, HitSet, Motion, Ms, Out, R};
 
 /// `aimed(start, dest, distance, fixed=)`: the point at `distance` on the line to
 /// `dest`, rounded. Without `fixed` the point is not after `dest`.
@@ -134,4 +134,26 @@ fn hit_keys(flight: &Flight) -> &[(u32, u32)] {
         HitSet::Keys(keys) => keys,
         _ => &[],
     }
+}
+
+/// `accept_water_reclip(target, cast)`: the motion of the target is the motion that a
+/// water wall of Thuy Tinh cut from the motion of this cast. `cast_motion` is
+/// `cast['motion']`, `water_origin` is `cast['water_motion_origin']['motion']`; the
+/// function sets it when it accepts.
+pub(crate) fn accept_water_reclip(arena: &Arena, target: usize, cast_motion: Option<Motion>, water_origin: &mut Option<Motion>) -> bool {
+    let actor = &arena.actors[target];
+    let Some(record) = &actor.ext.water_motion_reclip else {
+        return false;
+    };
+    if record.generation != actor.generation || actor.motion.is_none() || actor.motion != record.motion {
+        return false;
+    }
+    let Some(origin) = record.origin else {
+        return false;
+    };
+    if water_origin.or(cast_motion) != Some(origin) {
+        return false;
+    }
+    *water_origin = Some(origin);
+    true
 }
