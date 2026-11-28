@@ -523,6 +523,17 @@ impl BattleMap {
         self.object_index = RectIndex::new(&keys(&subtract_rects(&self.definition.objects, rectangles)));
     }
 
+    /// A new map from the definition of this map, without the objects that this map
+    /// does not have now and without `rectangles`
+    /// (`bot_obstacles._without(arena, rectangles)`).
+    pub fn without(&self, rectangles: &[Rect]) -> BattleMap {
+        let mut removed = elements(&subtract_rects(&self.definition.movement_walls, &self.movement_walls));
+        removed.extend_from_slice(rectangles);
+        let mut map = BattleMap::new(self.definition.clone());
+        map.remove_objects(&removed);
+        map
+    }
+
     pub fn inside(&self, pos: Point) -> bool {
         0.0 <= pos.0 && pos.0 <= self.definition.width && 0.0 <= pos.1 && pos.1 <= self.definition.height
     }
@@ -923,8 +934,8 @@ pub mod py {
     }
 
     #[pyclass(name = "BattleMap", module = "bb_engine")]
-    struct PyBattleMap {
-        inner: super::BattleMap,
+    pub(crate) struct PyBattleMap {
+        pub(crate) inner: super::BattleMap,
     }
 
     #[pymethods]

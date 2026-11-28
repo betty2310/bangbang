@@ -3,7 +3,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-CHECKS = ('rng', 'events', 'decimal', 'combat_math', 'geometry', 'protocol', 'tables', 'match')
+CHECKS = ('rng', 'events', 'decimal', 'combat_math', 'geometry', 'protocol', 'tables', 'navigation', 'match')
 
 
 def main():

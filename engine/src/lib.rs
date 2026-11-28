@@ -16,6 +16,8 @@ pub mod decimal;
 pub mod events;
 #[cfg(feature = "geometry")]
 pub mod geometry;
+#[cfg(feature = "navigation")]
+pub mod navigation;
 #[cfg(feature = "protocol")]
 pub mod protocol;
 #[cfg(feature = "rng")]
@@ -54,6 +56,11 @@ mod python {
         {
             crate::geometry::py::register(m)?;
             parts.push("geometry");
+        }
+        #[cfg(feature = "navigation")]
+        {
+            crate::navigation::py::register(m)?;
+            parts.push("navigation");
         }
         #[cfg(feature = "protocol")]
         {
