@@ -160,7 +160,7 @@ fn steer(arena: &mut Arena, i: usize, brain: &mut Brain, fight: &Fight) -> R<()>
 }
 
 /// `incoming(actor, brain, now)`: a seen projectile comes at the bot.
-fn incoming(arena: &Arena, i: usize, brain: &Brain, now: Ms) -> bool {
+pub(super) fn incoming(arena: &Arena, i: usize, brain: &Brain, now: Ms) -> bool {
     let pos = arena.position_at(i, now);
     for shot in &brain.bullets {
         let (vx, vy) = shot.velocity;
