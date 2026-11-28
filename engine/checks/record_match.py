@@ -39,7 +39,8 @@ Options:
                       point near the enemy. The server accepts the start point of a move when a
                       tank can be there, so the tanks meet and fight although walls are between them.
     --skill-targets   the skills 1 and 2 name the nearest enemy as the target, and the skill 10 the
-                      nearest ally (the player itself when no ally is alive)
+                      nearest ally (the player itself when no ally is alive), or the nearest enemy for the
+                      tanks of ENEMY_SKILLS
     --player-tanks    each player after the first has the tank of its object in --tanks (object N is
                       item N), not the last tank of --tanks
     --ally-skills     the skills of ALLY_SKILLS (support skills on a teammate) name the nearest ally,
@@ -69,6 +70,8 @@ TICK = .02
 DIRECTIONS = ((-1, -1), (0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (0, 0))
 # The skill slots that need a teammate as the target (--ally-skills), for each tank.
 ALLY_SKILLS = {10000037: (1,), 10000073: (2, 10), 10000085: (1, 2)}
+# Skills 10 that need an enemy target (Black Panther): --skill-targets names the nearest enemy.
+ENEMY_SKILLS = {10000100: (10,)}
 
 
 class Clock:
@@ -329,7 +332,9 @@ def main():
                         ident = target.id if slot == 0 else 0
                         if options.skill_targets and slot in (1, 2):
                             ident = target.id
-                        if options.ally_skills and slot in ALLY_SKILLS.get(actor.info['tank_id'], ()) or options.skill_targets and slot == 10:
+                        if options.skill_targets and slot in ENEMY_SKILLS.get(actor.info['tank_id'], ()):
+                            ident = target.id
+                        elif options.ally_skills and slot in ALLY_SKILLS.get(actor.info['tank_id'], ()) or options.skill_targets and slot == 10:
                             allies = [a for a in match.arena.actors.values() if a.camp == actor.camp and a.alive
                                       and a is not actor and not a.info.get('npc_template')]
                             ident = min(allies, key=lambda a: (a.position_at(now)[0] - x) ** 2 + (a.position_at(now)[1] - y) ** 2).id if allies else actor.id
