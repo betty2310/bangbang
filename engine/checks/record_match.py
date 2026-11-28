@@ -44,6 +44,9 @@ Options:
                       item N), not the last tank of --tanks
     --ally-skills     the skills of ALLY_SKILLS (support skills on a teammate) name the nearest ally,
                       or the player itself when no ally is alive
+    --tank-targets    an attack or a skill names a summon (an NPC that is not a map object) as target 0:
+                      server/rust_arena.py knows only the actors of the room start, so the worker drops
+                      an input that names a summon of the Rust arena
     --aim             a player whose tank channels a beam (Iron Man) sends message 514 to aim it at
                       the nearest enemy, instead of a move or an attack
 """
@@ -199,6 +202,7 @@ def main():
     parser.add_argument('--skill-targets', action='store_true')
     parser.add_argument('--aim', action='store_true')
     parser.add_argument('--ally-skills', action='store_true')
+    parser.add_argument('--tank-targets', action='store_true')
     parser.add_argument('--player-tanks', action='store_true')
     options = parser.parse_args()
 
@@ -324,6 +328,9 @@ def main():
                             allies = [a for a in match.arena.actors.values() if a.camp == actor.camp and a.alive
                                       and a is not actor and not a.info.get('npc_template')]
                             ident = min(allies, key=lambda a: (a.position_at(now)[0] - x) ** 2 + (a.position_at(now)[1] - y) ** 2).id if allies else actor.id
+                        summon = match.arena.actors.get(ident)
+                        if options.tank_targets and summon and summon.info.get('npc_template') and not summon.info.get('map_object'):
+                            ident = 0
                         command('handle', profile, 503, struct.pack('<IIBhh', scene, ident, slot, tx, ty))
             service._step(clock.seconds)
             for ident in list(service._mailboxes):
