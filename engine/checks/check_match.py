@@ -93,6 +93,16 @@ K07_BOTS = '--policy legacy --tanks ' + ','.join([FIRE_GOD, CHU_DU, MEDUSA, GILG
 # Lu Bu and Sword God, whose resource a Medusa drains.
 K07_MIXED = '--policy legacy --tanks ' + ','.join([MEDUSA, GILGAMESH, FIRE_GOD, CHU_DU, MEDUSA,
                                                    PANDA, GROOT, IRON_MAN, LU_BU, SWORD_GOD])
+# The tanks of the batch k08 (bot kit bot_ai08): Spider Man, Mikasa, Black Panther, Aquaman and Tsubasa.
+# A room with a bot Black Panther uses the Python engine (see k08_fallback_bot_panther): in the
+# bot cases the Panther is the player (object 1).
+SPIDER, MIKASA, PANTHER, AQUAMAN, TSUBASA = '10000008', '10000078', '10000100', '10000110', '10000111'
+K08_OPTIONS = '--player-tanks --skill-targets --aim'
+K08_PLAYERS = ','.join([PANTHER, SPIDER, TSUBASA, MIKASA, AQUAMAN, PANTHER, TSUBASA, SPIDER, AQUAMAN, MIKASA])
+K08_PLAYERS_4 = ','.join([AQUAMAN, PANTHER, GUNDAM, GUNDAM, GUNDAM, TSUBASA, MIKASA, GUNDAM, GUNDAM, GUNDAM])
+K08_BOTS = '--policy legacy --tanks ' + ','.join([PANTHER] + [SPIDER, MIKASA, AQUAMAN, TSUBASA] * 2 + [SPIDER])
+K08_BOTS_4 = '--policy legacy --tanks ' + ','.join([TSUBASA, AQUAMAN, MIKASA, SPIDER, AQUAMAN, TSUBASA, MIKASA, SPIDER,
+                                                    TSUBASA, AQUAMAN])
 # Ten Gundams, the bots with the policy elite_v1 (Bot V3).
 ELITE = BOTS.replace('legacy', 'elite_v1')
 # (name, engine that must run the room, options of record_match.py)
@@ -212,6 +222,16 @@ CASES = (
     ('k07_bots_map34', 'rust', f'{K07_BOTS} --map 34 --inputs 3 --seed c72 --seconds 80 --pause 711'),
     ('k07_bots_map4_mixed', 'rust', f'{K07_MIXED} --map 4 --inputs 3 --seed c4 --difficulty hard,nightmare '
      '--seconds 80'),
+    # The pauses and reconnections come while kits hold state: a Panther R or Space, an Aquaman
+    # charge, a Mikasa reload or hook, Tsubasa reflections, Spider fields.
+    ('k08_players_map34', 'rust', f'--bots 0 --humans 6 --tanks {K08_PLAYERS} {K08_OPTIONS} --origin-attacks '
+     '--map 34 --inputs 1 --seed b6 --meet 100 --seconds 90 --pause 1800 --reconnect 2800'),
+    ('k08_players_map4_crystals', 'rust', f'--bots 0 --humans 4 --tanks {K08_PLAYERS_4} {K08_OPTIONS} --map 4 '
+     '--inputs 2 --seed b7 --meet 150 --crystals --seconds 90 --pause 2200'),
+    ('k08_bots_map34', 'rust', f'{K08_BOTS} --skill-targets --aim --map 34 --inputs 3 --seed c1 --seconds 100 '
+     '--pause 624 --reconnect 1799'),
+    ('k08_bots_map4', 'rust', f'{K08_BOTS_4} --skill-targets --aim --origin-attacks --map 4 --inputs 3 --seed c2 '
+     '--difficulty hard,nightmare --seconds 100 --pause 1256 --reconnect 1829'),
     # Bots with the policy elite_v1: the team orders, the fights in contact, the held basic
     # attack, the route search of a bot that is off the grid, and a pause (the times move).
     ('elite_5v5_map34', 'rust', f'{ELITE} --map 34 --inputs 3 --seed b0'),
@@ -231,6 +251,8 @@ CASES = (
     # Rooms for the Python engine: bots with a build or another tank, Bot V3 bots with a tank
     # that is not a Gundam, a player with a tank that the engine does not have, a map with
     # other rules.
+    ('k08_fallback_bot_panther', 'python', f'--policy legacy --tanks {SPIDER},{PANTHER},{MIKASA},{AQUAMAN},{TSUBASA},'
+     f'{SPIDER},{PANTHER},{MIKASA},{AQUAMAN},{TSUBASA} --map 34 --seconds 30 --seed 81'),
     ('fallback_elite_build', 'python', f'{ELITE} --bot-build --map 34 --seconds 30 --seed 41'),
     ('fallback_elite_other_tank', 'python',
      '--policy elite_v1 --tanks ' + ','.join(['10000019'] * 9 + [IRON_MAN]) + ' --map 34 --seconds 30 --seed 45'),
