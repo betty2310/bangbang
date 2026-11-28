@@ -358,12 +358,17 @@ impl PyArena {
         super::ceil_decimal(&self.inner.actors[self.position(id)?].hp).map_err(error)
     }
 
-    /// `(info.get('untargetable'), info.get('damage_immune'))` of an actor: `None` is a key
-    /// that the dictionary does not have. The adapter copies them to the dictionary of a bot.
-    fn info_flags(&self, id: Id) -> PyResult<(Option<bool>, Option<bool>)> {
+    /// The keys `untargetable` and `damage_immune` of `actor.info`, in the order in which the
+    /// kit adds them, with `None` for a key that the dictionary does not have. The adapter
+    /// copies them to the dictionary of a bot.
+    fn info_flags(&self, id: Id) -> PyResult<Vec<(&'static str, Option<bool>)>> {
         let ext = &self.inner.actors[self.position(id)?].ext;
         let key = |value: bool| (ext.info_written || value).then_some(value);
-        Ok((key(ext.untargetable), key(ext.damage_immune)))
+        let mut keys = vec![("untargetable", key(ext.untargetable)), ("damage_immune", key(ext.damage_immune))];
+        if ext.info_immune_first {
+            keys.reverse();
+        }
+        Ok(keys)
     }
 
     fn position_at(&self, id: Id, now: Ms) -> PyResult<Point> {

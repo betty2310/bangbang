@@ -94,8 +94,6 @@ K07_BOTS = '--policy legacy --tanks ' + ','.join([FIRE_GOD, CHU_DU, MEDUSA, GILG
 K07_MIXED = '--policy legacy --tanks ' + ','.join([MEDUSA, GILGAMESH, FIRE_GOD, CHU_DU, MEDUSA,
                                                    PANDA, GROOT, IRON_MAN, LU_BU, SWORD_GOD])
 # The tanks of the batch k08 (bot kit bot_ai08): Spider Man, Mikasa, Black Panther, Aquaman and Tsubasa.
-# A room with a bot Black Panther uses the Python engine (see k08_fallback_bot_panther): in the
-# bot cases the Panther is the player (object 1).
 SPIDER, MIKASA, PANTHER, AQUAMAN, TSUBASA = '10000008', '10000078', '10000100', '10000110', '10000111'
 K08_OPTIONS = '--player-tanks --skill-targets --aim'
 K08_PLAYERS = ','.join([PANTHER, SPIDER, TSUBASA, MIKASA, AQUAMAN, PANTHER, TSUBASA, SPIDER, AQUAMAN, MIKASA])
@@ -232,6 +230,11 @@ CASES = (
      '--pause 624 --reconnect 1799'),
     ('k08_bots_map4', 'rust', f'{K08_BOTS_4} --skill-targets --aim --origin-attacks --map 4 --inputs 3 --seed c2 '
      '--difficulty hard,nightmare --seconds 100 --pause 1256 --reconnect 1829'),
+    # Bot Black Panthers. The Space adds info['damage_immune'] before info['untargetable'], and the
+    # bind after the reconnect sends the dictionaries of state['bots'] with that key order.
+    ('k08_bots_panther_map34', 'rust', f'--policy legacy --tanks {PANTHER},{SPIDER},{PANTHER},{MIKASA},{AQUAMAN},'
+     f'{PANTHER},{TSUBASA},{PANTHER},{SPIDER},{MIKASA} --map 34 --inputs 3 --seed c81 --seconds 80 --pause 564 '
+     '--reconnect 2500'),
     # Bots with the policy elite_v1: the team orders, the fights in contact, the held basic
     # attack, the route search of a bot that is off the grid, and a pause (the times move).
     ('elite_5v5_map34', 'rust', f'{ELITE} --map 34 --inputs 3 --seed b0'),
@@ -251,8 +254,6 @@ CASES = (
     # Rooms for the Python engine: bots with a build or another tank, Bot V3 bots with a tank
     # that is not a Gundam, a player with a tank that the engine does not have, a map with
     # other rules.
-    ('k08_fallback_bot_panther', 'python', f'--policy legacy --tanks {SPIDER},{PANTHER},{MIKASA},{AQUAMAN},{TSUBASA},'
-     f'{SPIDER},{PANTHER},{MIKASA},{AQUAMAN},{TSUBASA} --map 34 --seconds 30 --seed 81'),
     ('fallback_elite_build', 'python', f'{ELITE} --bot-build --map 34 --seconds 30 --seed 41'),
     ('fallback_elite_other_tank', 'python',
      '--policy elite_v1 --tanks ' + ','.join(['10000019'] * 9 + [IRON_MAN]) + ' --map 34 --seconds 30 --seed 45'),

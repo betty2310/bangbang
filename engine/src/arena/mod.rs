@@ -452,6 +452,9 @@ pub struct Ext {
     /// False (Star-Lord). A kit that pops the keys (Edwina, Wukong) leaves this false: then a
     /// false value is a key that the dictionary does not have (`Arena::info_flags`).
     pub info_written: bool,
+    /// The kit adds `info['damage_immune']` before `info['untargetable']` when the
+    /// dictionary has neither key (the chained assignment of the Black Panther Space).
+    pub info_immune_first: bool,
     /// `info['death_floor']`.
     pub death_floor: Option<Decimal>,
     /// `freeze_consumed_version` (Thuy Tinh): the version of the freeze 353205 that the
@@ -894,11 +897,6 @@ impl Arena {
         for bot in &spec.bots {
             if tanks::rules_for(bot.tank_id).is_none() {
                 return unsupported(format!("tank {}", bot.tank_id));
-            }
-            // The Space of a Black Panther writes `info['damage_immune']` before
-            // `info['untargetable']`; the adapter adds the keys of a bot in the other order.
-            if bot.tank_id == tanks::panther::TANK {
-                return unsupported("a bot Black Panther");
             }
             if !(1..=2).contains(&bot.camp) {
                 return unsupported("a bot without a camp");

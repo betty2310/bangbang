@@ -973,6 +973,7 @@ fn cast(arena: &mut Arena, i: usize, slot: u8, start: Point, dest: Point, target
         actor.ext.damage_immune = true;
         actor.ext.untargetable = true;
         actor.ext.info_written = true;
+        actor.ext.info_immune_first = true;
         packets.extend(arena.buff(i, 375_302, now, None, None, None)?);
         packets.extend(arena.buff(i, 375_308, now, Some(target_id), None, None)?);
         packets.extend(object(arena, i, 375_307, start, 700, now)?);
