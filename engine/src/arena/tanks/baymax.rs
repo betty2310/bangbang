@@ -104,6 +104,7 @@ pub(crate) static RULES: TankRules = TankRules {
     resource,
     resume_cooldown,
     resume_actor,
+    mp: true,
     refers,
     charge_slots: &[1],
     ..DEFAULT

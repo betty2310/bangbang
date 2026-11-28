@@ -80,6 +80,7 @@ pub(crate) static RULES: TankRules = TankRules {
     flag,
     resource,
     resume_actor,
+    mp: true,
     charge_slots: &[10],
     ..DEFAULT
 };
