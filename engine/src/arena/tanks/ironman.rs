@@ -347,6 +347,9 @@ fn resume_actor(arena: &Arena, i: usize, _viewer: usize, now: Ms, stage: Resume)
             ..Default::default()
         })?]);
     }
+    if !matches!(stage, Resume::BeforeBuffs | Resume::AfterBuffs) {
+        return Ok(Vec::new());
+    }
     let Some(beam) = state.channel.as_ref().filter(|_| !actor.human()) else {
         return Ok(Vec::new());
     };
