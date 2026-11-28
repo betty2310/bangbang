@@ -14,6 +14,7 @@ Options:
     --start FILE      start arguments as JSON (default: fixtures/start_5v5.json)
     --map ID          map of the room
     --policy NAME     bot AI for the two camps: legacy or elite_v1
+    --difficulty A,B  bot level of camp 1 and of camp 2: normal, hard or nightmare
     --tanks A,B,...   tank IDs for object 1 (the player) to object 10
     --bots N          keep only the first N bots of each camp
     --humans N        1 to 10 players; player 2 is in camp 2, player 3 in camp 1 and so on.
@@ -109,6 +110,10 @@ def start_arguments(options):
         for room in (config, state['room']):
             room['bot_ai'] = options.policy
             room['bot_ai_camps'] = {'1': options.policy, '2': options.policy}
+    if options.difficulty:
+        levels = dict(zip('12', options.difficulty.split(',')))
+        for room in (config, state['room']):
+            room['bot_difficulty_camps'] = dict(levels)
     if options.tanks:
         import bot_setup
         tanks = [int(tank) for tank in options.tanks.split(',')]
@@ -146,6 +151,7 @@ def main():
     parser.add_argument('--start', default=str(HERE / 'fixtures' / 'start_5v5.json'))
     parser.add_argument('--map', type=int)
     parser.add_argument('--policy', choices=('legacy', 'elite_v1'))
+    parser.add_argument('--difficulty')
     parser.add_argument('--tanks')
     parser.add_argument('--bots', type=int)
     parser.add_argument('--humans', type=int, choices=range(1, 11), default=1)
