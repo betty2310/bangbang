@@ -55,7 +55,7 @@ K02_BOTS_4 = '--policy legacy --tanks ' + ','.join([ATHENA, BAYMAX, HULU, GROOT]
 THOR, GIONG, PIKACHU, SCORPION, STAR_LORD = '10000039', '10000043', '10000047', '10000069', '10000089'
 K03_OPTIONS = '--player-tanks --skill-targets --tank-targets'
 K03_PLAYERS = ','.join([THOR, PIKACHU, SCORPION, GUNDAM, GUNDAM, GIONG, STAR_LORD, PIKACHU, GUNDAM, GUNDAM])
-K03_PLAYERS_4 = ','.join([STAR_LORD, GIONG, GUNDAM, GUNDAM, GUNDAM, THOR, SCORPION, GUNDAM, GUNDAM, GUNDAM])
+K03_PLAYERS_4 = ','.join([STAR_LORD, GIONG, GUNDAM, GUNDAM, GUNDAM, GUNDAM, THOR, GUNDAM, GUNDAM, GUNDAM])
 # A room with a bot Star-Lord uses the Python engine (see fallback_bot_starlord), so the Star-Lord of
 # the bot cases is a player: object 1, and on map 4 also player 2 (the last tank of --tanks).
 K03_BOTS = '--policy legacy --tanks ' + ','.join([STAR_LORD] + [THOR, GIONG, PIKACHU, SCORPION] * 2 + [THOR])
@@ -121,9 +121,10 @@ CASES = (
     # Thanh Giong prepare a skill, and the reconnect when Scorpion and Star-Lord marks are on targets.
     ('k03_players_map34', 'rust', f'--bots 0 --humans 6 --tanks {K03_PLAYERS} {K03_OPTIONS} --map 34 --inputs 1 '
      '--seed c33 --meet 100 --attack .8 --seconds 80 --pause 182 --reconnect 715'),
-    # The pause comes when the Star-Lord prepares its jump, with its burns and Scorpion marks on targets.
+    # A Gundam fights a Star-Lord, which is untargetable in its jump. The pause comes when the Star-Lord
+    # prepares its jump and has burns on targets.
     ('k03_players_map4_crystals', 'rust', f'--bots 0 --humans 4 --tanks {K03_PLAYERS_4} {K03_OPTIONS} --map 4 '
-     '--inputs 1 --seed d33 --meet 100 --attack .8 --crystals --seconds 80 --pause 1409'),
+     '--inputs 1 --seed d33 --meet 100 --attack .8 --crystals --seconds 80 --pause 2133'),
     # The pause comes when a bot Thor and a bot Thanh Giong prepare a skill.
     ('k03_bots_map34', 'rust', f'{K03_BOTS} --skill-targets --tank-targets --map 34 --inputs 2 --seed c34 '
      '--difficulty hard,nightmare --meet 150 --seconds 70 --pause 457'),
