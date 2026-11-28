@@ -17,6 +17,9 @@ const point = (x, y) => ({x, y});
 const key = value => String(value);
 const FORCED_MOVES = new Set([1, 3, 4]);
 const BODY_COMMAND_HISTORY_LIMIT = 64;
+// Playout of remote walking steps; see scheduleRemoteStep.
+const STEP_PLAYOUT = Object.freeze({minBufferMs: 20, maxBufferMs: 80, bufferPerJitter: 3,
+  gain: .5, minRate: .5, maxRate: 1.4, startExcessMs: 10, startJitterMs: 8, glideLimitPx: 60});
 const BUFF_PRESENTATION_HISTORY_LIMIT = 128;
 const PACKET_TYPES = new Set(['tick', 'sceneEntered', 'sceneSelf', 'sceneOthers', 'sceneAdd',
   'sceneStop', 'sceneUpdate', 'tankRelive', 'sceneObjectAdd', 'buffAdd', 'buffRemove',
@@ -361,7 +364,7 @@ function stopBodyAnimation(actor, now, reason, packetOrder = 0) {
 function makeMotion(from, to, speed, startedAt, moveType, direction, predicted = false) {
   const durationMs = moveDuration(from, to, speed);
   return {from: clone(from), to: clone(to), speed, startedAt,
-    endsAt: startedAt + durationMs, durationMs, moveType, direction, predicted,
+    endsAt: startedAt + durationMs, durationMs, nominalMs: durationMs, moveType, direction, predicted,
     bodyDirection: direction, turnsBody: [0, 3, 5].includes(moveType)};
 }
 
@@ -438,6 +441,61 @@ function settleMotion(actor, now) {
   }
 }
 
+/** Sets when a motion that has not started yet plays, and for how long. */
+function retimeMotion(motion, startedAt, durationMs) {
+  motion.startedAt = startedAt; motion.durationMs = durationMs; motion.endsAt = startedAt + durationMs;
+  return motion.endsAt;
+}
+
+/** The server sends one packet when a remote step starts. The next packet
+ * comes one step later, plus the wait for the next server tick, plus the
+ * network jitter. A step that plays for its nominal time from its arrival is
+ * over before the next packet, so the tank stood still between steps. A
+ * remote step now plays for the measured time between packets, and starts
+ * when the step before it ends. A small buffer of walking time, sized from
+ * the measured jitter, absorbs a late packet. The drawn tank is behind the
+ * server tank by that buffer. The own tank never comes here. */
+function scheduleRemoteStep(actor, now) {
+  const pace = actor.stepPace ??= {arrivedAt: null, nominalMs: 0,
+    excessMs: STEP_PLAYOUT.startExcessMs, jitterMs: STEP_PLAYOUT.startJitterMs};
+  const steps = actor.moveQueue, newest = steps.at(-1) ?? actor.motion;
+  // Packets of one continuous walk give the real step time of this actor.
+  if (pace.arrivedAt != null && now - pace.arrivedAt < 3 * pace.nominalMs) {
+    const excess = Math.max(-pace.nominalMs / 2, Math.min(pace.nominalMs, now - pace.arrivedAt - pace.nominalMs));
+    pace.excessMs += (excess - pace.excessMs) / 8;
+    pace.jitterMs += (Math.abs(excess - pace.excessMs) - pace.jitterMs) / 8;
+  }
+  pace.arrivedAt = now; pace.nominalMs = newest.nominalMs;
+  const bufferMs = Math.max(STEP_PLAYOUT.minBufferMs,
+    Math.min(STEP_PLAYOUT.maxBufferMs, STEP_PLAYOUT.bufferPerJitter * pace.jitterMs));
+  // Walking time that is ready to play before the newest step.
+  let backlogMs = newest === actor.motion ? 0 : Math.max(0, actor.motion.endsAt - now);
+  for (const step of steps) if (step !== newest) backlogMs += step.nominalMs;
+  // Above the buffer the steps play faster, below it slower, so the buffer
+  // returns to its size without a jump or a stop.
+  const correctionMs = pace.excessMs + STEP_PLAYOUT.gain * (bufferMs - backlogMs);
+  const duration = step => Math.round(Math.max(STEP_PLAYOUT.minRate * step.nominalMs,
+    Math.min(STEP_PLAYOUT.maxRate * step.nominalMs, step.nominalMs + correctionMs)));
+  if (newest === actor.motion) { retimeMotion(newest, now, duration(newest)); return; }
+  let start = Math.max(now, actor.motion.endsAt);
+  for (const step of steps) start = retimeMotion(step, start, duration(step));
+}
+
+/** A stop packet gives the place where the server tank stands. A remote tank
+ * that still walks there finishes the walk; it does not jump to that place. */
+function walkToStop(state, actor, x, y, now) {
+  if (actor.objectId === state.selfObjectId) return false;
+  const walking = [actor.motion, ...actor.moveQueue].filter(Boolean);
+  if (!walking.length || walking.some(motion => FORCED_MOVES.has(motion.moveType) || !(motion.speed > 0))) return false;
+  const before = samplePosition(actor, now), distance = Math.hypot(x - before.x, y - before.y);
+  if (distance < 1 || distance > STEP_PLAYOUT.glideLimitPx) return false;
+  const speed = walking.at(-1).speed;
+  cancelMotion(actor, before);
+  actor.motion = annotateBodyMotion(actor, makeMotion(point(before.x, before.y), point(x, y), speed, now,
+    0, before.direction), true, state.presentationOrder);
+  return true;
+}
+
 function cancelMotion(actor, pos) {
   retainBodyCommands(actor, pos);
   actor.position = point(pos.x, pos.y);
@@ -462,9 +520,11 @@ function handleMove(state, move, now) {
   if (move.moveType === 5 && move.direction === 8 && move.speed === 0) {
     const before = samplePosition(actor, now);
     setVerifiedPosition(actor, move.x, move.y, now, 'server-stop');
+    state.diagnostics.authoritativeStops += 1;
+    if (walkToStop(state, actor, move.x, move.y, now)) return;
     cancelMotion(actor, {...before, x: move.x, y: move.y});
     if (before.nativeMoveActive) stopBodyAnimation(actor, now, 'server-stop', state.presentationOrder);
-    state.diagnostics.authoritativeStops += 1; return;
+    return;
   }
   const forced = FORCED_MOVES.has(move.moveType);
   setVerifiedPosition(actor, move.x, move.y, now, forced ? 'move-destination' : 'move-start');
@@ -486,16 +546,20 @@ function handleMove(state, move, now) {
   const delta = MOVE_DIRECTIONS[move.direction];
   if (!delta) return;
   if (move.direction === 8 || move.speed <= 0) {
+    if (walkToStop(state, actor, move.x, move.y, now)) return;
     cancelMotion(actor, {...samplePosition(actor, now), x: move.x, y: move.y});
     stopBodyAnimation(actor, now, 'direction-none', state.presentationOrder); return;
   }
   const from = point(move.x, move.y), to = point(move.x + delta[0] * 24, move.y + delta[1] * 24);
+  const remote = move.objectId !== state.selfObjectId;
   if (!actor.motion) {
     actor.position = from; actor.bodyDirection = move.direction;
     actor.motion = annotateBodyMotion(actor, makeMotion(from, to, move.speed, now, move.moveType, move.direction), true, state.presentationOrder);
+    if (remote) scheduleRemoteStep(actor, now);
   } else {
     actor.moveQueue.push(annotateBodyMotion(actor,
       makeMotion(from, to, move.speed, now, move.moveType, move.direction), true, state.presentationOrder));
+    if (remote) { scheduleRemoteStep(actor, now); return; }
     // CTank.addToMoveList accelerates queued steps when packets accumulate.
     const speed = move.speed * actor.moveQueue.length;
     let start = actor.motion.endsAt;
@@ -769,11 +833,12 @@ function applyPacket(state, packet, now) {
       const actor = knownEntity(state, packet.objectId);
       if (actor) { const before = samplePosition(actor, now);
         setVerifiedPosition(actor, packet.x, packet.y, now, 'server-stop');
+        state.diagnostics.authoritativeStops += 1;
+        if (walkToStop(state, actor, packet.x, packet.y, now)) break;
         cancelMotion(actor, {...before, x: packet.x, y: packet.y});
         // stopMoveAt stops the body only when a native doMove is active.
         // Releasing a throw-only proxy leaves its inherited body state alone.
-        if (before.nativeMoveActive) stopBodyAnimation(actor, now, 'server-stop', state.presentationOrder);
-        state.diagnostics.authoritativeStops += 1; }
+        if (before.nativeMoveActive) stopBodyAnimation(actor, now, 'server-stop', state.presentationOrder); }
       break;
     }
     case 'sceneUpdate': applyUpdate(state, packet, now); break;
