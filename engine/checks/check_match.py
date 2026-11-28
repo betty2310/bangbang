@@ -51,6 +51,15 @@ K02_PLAYERS = ','.join([HULU, BAYMAX, GROOT, GUNDAM, GUNDAM, GROOT, ATHENA, GUND
 K02_PLAYERS_4 = ','.join([BAYMAX, ATHENA, GUNDAM, GUNDAM, GUNDAM, HULU, GROOT, GUNDAM, GUNDAM, GUNDAM])
 K02_BOTS = '--policy legacy --tanks ' + ','.join([GROOT, HULU, BAYMAX, ATHENA] * 2 + [GROOT, HULU])
 K02_BOTS_4 = '--policy legacy --tanks ' + ','.join([ATHENA, BAYMAX, HULU, GROOT] * 2 + [ATHENA, BAYMAX])
+# The tanks of the batch k03 (bot kit bot_ai03): Thor, Thanh Giong, Pikachu, Scorpion and Star-Lord.
+THOR, GIONG, PIKACHU, SCORPION, STAR_LORD = '10000039', '10000043', '10000047', '10000069', '10000089'
+K03_OPTIONS = '--player-tanks --skill-targets --tank-targets'
+K03_PLAYERS = ','.join([THOR, PIKACHU, SCORPION, GUNDAM, GUNDAM, GIONG, STAR_LORD, PIKACHU, GUNDAM, GUNDAM])
+K03_PLAYERS_4 = ','.join([STAR_LORD, GIONG, GUNDAM, GUNDAM, GUNDAM, THOR, SCORPION, GUNDAM, GUNDAM, GUNDAM])
+# A room with a bot Star-Lord uses the Python engine (see fallback_bot_starlord), so the Star-Lord of
+# the bot cases is a player: object 1, and on map 4 also player 2 (the last tank of --tanks).
+K03_BOTS = '--policy legacy --tanks ' + ','.join([STAR_LORD] + [THOR, GIONG, PIKACHU, SCORPION] * 2 + [THOR])
+K03_BOTS_4 = '--policy legacy --tanks ' + ','.join([PIKACHU, SCORPION, THOR, GIONG] * 2 + [PIKACHU, STAR_LORD])
 # Ten Gundams, the bots with the policy elite_v1 (Bot V3).
 ELITE = BOTS.replace('legacy', 'elite_v1')
 # (name, engine that must run the room, options of record_match.py)
@@ -108,6 +117,19 @@ CASES = (
      '--meet 150 --seconds 75 --pause 1940'),
     ('k02_bots_map4', 'rust', f'{K02_BOTS_4} {K02_OPTIONS} --map 4 --inputs 2 --seed b5 --humans 2 '
      '--difficulty nightmare,normal --crystals --seconds 75 --pause 1312'),
+    # Thor, Thanh Giong, Pikachu, Scorpion and Star-Lord (batch k03). The pause comes when a Thor and a
+    # Thanh Giong prepare a skill, and the reconnect when Scorpion and Star-Lord marks are on targets.
+    ('k03_players_map34', 'rust', f'--bots 0 --humans 6 --tanks {K03_PLAYERS} {K03_OPTIONS} --map 34 --inputs 1 '
+     '--seed c33 --meet 100 --attack .8 --seconds 80 --pause 182 --reconnect 715'),
+    # The pause comes when the Star-Lord prepares its jump, with its burns and Scorpion marks on targets.
+    ('k03_players_map4_crystals', 'rust', f'--bots 0 --humans 4 --tanks {K03_PLAYERS_4} {K03_OPTIONS} --map 4 '
+     '--inputs 1 --seed d33 --meet 100 --attack .8 --crystals --seconds 80 --pause 1409'),
+    # The pause comes when a bot Thor and a bot Thanh Giong prepare a skill.
+    ('k03_bots_map34', 'rust', f'{K03_BOTS} --skill-targets --tank-targets --map 34 --inputs 2 --seed c34 '
+     '--difficulty hard,nightmare --meet 150 --seconds 70 --pause 457'),
+    # The pause comes when a bot Thor and two bot Thanh Giongs prepare a skill.
+    ('k03_bots_map4', 'rust', f'{K03_BOTS_4} --skill-targets --tank-targets --map 4 --inputs 2 --seed c35 --humans 2 '
+     '--difficulty nightmare,normal --crystals --seconds 70 --pause 385'),
     # Bots with the policy elite_v1: the team orders, the fights in contact, the held basic
     # attack, the route search of a bot that is off the grid, and a pause (the times move).
     ('elite_5v5_map34', 'rust', f'{ELITE} --map 34 --inputs 3 --seed b0'),
@@ -133,6 +155,10 @@ CASES = (
     ('fallback_quanvu_hint', 'python',
      f'--bots 0 --humans 2 --tanks {QUAN_VU},{GUNDAM} --map 34 --quanvu-hint --seconds 30 --seed 46'),
     ('fallback_bot_tanks', 'python', '--policy legacy --tanks ' + ','.join(['10000019'] * 9 + ['10000055']) + ' --map 34 --seconds 30 --seed 44'),
+    # The jump of a bot Star-Lord sets keys of its dictionary in state['bots'], which
+    # server/rust_arena.py does not copy.
+    ('fallback_bot_starlord', 'python', f'--policy legacy --tanks {GUNDAM},{STAR_LORD},' + ','.join([GUNDAM] * 8)
+     + ' --map 34 --seconds 30 --seed 45'),
     ('fallback_other_tank', 'python', '--bots 0 --tanks 10000019,10000055 --humans 2 --map 34 --seconds 30 --seed 42'),
     ('fallback_other_map', 'python', f'{GUNDAMS} --humans 2 --map 19 --seconds 30 --seed 43'),
 )
