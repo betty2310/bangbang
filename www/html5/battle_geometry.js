@@ -149,13 +149,34 @@ export function createBattleGeometry(map, catalog) {
     return clearPose([x, y], liveRectangles(state));
   }
 
-  function canStep(from, to, actor, state) {
+  /* Server TankActions.walk_blocked: an enemy tank body (72x72 box) stops a
+   * walking step, unless either tank has buff type 33 (BUT_NOCOLLIDE) or has
+   * left the battlefield. A step away from an overlapping body stays legal.
+   * Only bodies this client sees; the server stops a step into a hidden one. */
+  function enemyBodyBlocked(start, end, actor, state, now) {
+    if (!state || now == null || nativeControlFlags(actor, buffCatalog, now, skillCatalog).noCollide) return false;
+    const inside = (p, body) => Math.abs(p[0] - body.x) < 72 && Math.abs(p[1] - body.y) < 72;
+    for (const other of Object.values(state.actors ?? {})) {
+      if ((other.objectId >>> 26) !== 0 || other.camp === actor.camp || other.dead || other.removed
+          || (other.hp <= 0 && other.maxHp > 0)) continue;
+      const body = visualPosition(other, now);
+      if (!inside(end, body) || !visibleToSelf(other, state, now)) continue;
+      const flags = nativeControlFlags(other, buffCatalog, now, skillCatalog);
+      if (flags.noCollide || flags.disappeared) continue;
+      if (!inside(start, body) || Math.hypot(end[0] - body.x, end[1] - body.y)
+          <= Math.hypot(start[0] - body.x, start[1] - body.y)) return true;
+    }
+    return false;
+  }
+
+  function canStep(from, to, actor, state, now) {
     if (state && !state.objectsReady) return false;
     const start = [from.x, from.y], end = [to.x, to.y];
     if (![...start, ...end].every(Number.isFinite)) return false;
     const rectangles = liveRectangles(state);
     if (!clearPose(start, rectangles) || !clearPose(end, rectangles)
         || rectContact(start, end, rectangles) != null || rectContact(start, end, exterior) != null) return false;
+    if (enemyBodyBlocked(start, end, actor, state, now)) return false;
     if (terrainContact(start, end) == null) return true;
     const cuts = new Set([0, 1]);
     for (let axis = 0; axis < 2; axis += 1) {

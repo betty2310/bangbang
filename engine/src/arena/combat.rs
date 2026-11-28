@@ -1088,6 +1088,14 @@ impl Arena {
                     return Ok(packets);
                 }
                 let mut end = self.map.walk_end(start, dest, &water);
+                let current = self.position_at(i, now);
+                if start != current && self.walk_blocked(i, current, start, now)? {
+                    // The client walks on from a step into an enemy body that the
+                    // server refused. Keep the position of the server.
+                    end = current;
+                } else if end == dest && end != start && self.walk_blocked(i, start, end, now)? {
+                    end = start; // The server stop below, as at a wall.
+                }
                 if end == dest {
                     let speed = self.speed(i, now)?;
                     let duration = round_float(dist(start, end) * 1000.0 / speed as f64).max(1);

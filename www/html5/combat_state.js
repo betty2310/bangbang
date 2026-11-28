@@ -1111,7 +1111,7 @@ function predictStep(state, direction, now, geometry) {
   }
   actor.walkRecoveryRequest = null;
   const canStep = (from, to) => typeof geometry.canStep === 'function'
-    ? geometry.canStep(from, to, actor, state) === true : canWalk(to.x, to.y);
+    ? geometry.canStep(from, to, actor, state, now) === true : canWalk(to.x, to.y);
   const [dx, dy] = MOVE_DIRECTIONS[direction];
   let actual = direction;
   if (!canStep(start, {x: start.x + dx * 24, y: start.y + dy * 24})) {
@@ -1152,7 +1152,7 @@ export function nativeControlFlags(actor, buffCatalog, now, skillCatalog = {}) {
     hardBlocked: !actor || actor.dead || actor.removed || actor.hp <= 0,
     blockedSlots: [], chaos: false, invisible: false, sneak: false, revealed: false,
     disappeared: false, cannonLocked: false, flying: false, staticState: false,
-    autoMove: false, ready: false, unknownTemplates: []};
+    autoMove: false, ready: false, noCollide: false, unknownTemplates: []};
   if (!actor) return flags;
   const banned = new Set();
   for (const buff of Object.values(actor.buffs ?? {})) {
@@ -1171,6 +1171,7 @@ export function nativeControlFlags(actor, buffCatalog, now, skillCatalog = {}) {
     if (effect === 39) flags.chaos = true;
     if (effect === 45) flags.autoMove = true;
     if (effect === 56) flags.disappeared = true;
+    if (effect === 33) flags.noCollide = true; // BUT_NOCOLLIDE: ignore tank bodies.
     if (effect === 80) flags.cannonLocked = true;
     if (show === 1) flags.flying = true;
     if ([2, 3, 7].includes(show)) flags.staticState = true;

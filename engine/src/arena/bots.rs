@@ -581,17 +581,23 @@ pub(super) fn walk(arena: &mut Arena, i: usize, brain: &mut Brain, goal: Point, 
         note_blockage(arena, i, brain, goal, goal, now);
         return Ok(Vec::new());
     }
-    let forward_step = |arena: &Arena, waypoint: Point| {
+    let forward_step = |arena: &Arena, waypoint: Point| -> R<Option<(f64, usize, Point)>> {
         let limit = dist(pos, waypoint);
-        steps_toward(pos, waypoint)
-            .into_iter()
-            .find(|step| step.0 < limit && arena.map.walk_end(pos, step.2, &[]) == step.2)
+        for step in steps_toward(pos, waypoint) {
+            if step.0 < limit
+                && arena.map.walk_end(pos, step.2, &[]) == step.2
+                && !arena.walk_blocked(i, pos, step.2, now)?
+            {
+                return Ok(Some(step));
+            }
+        }
+        Ok(None)
     };
-    let mut step = forward_step(arena, brain.path[0]);
+    let mut step = forward_step(arena, brain.path[0])?;
     if step.is_none() && brain.path.len() > 1 && dist(pos, brain.path[0]) < 24.0 {
         // A bot that is not on the grid can be near a waypoint with no step that
         // brings it nearer. It goes around the corner toward the next waypoint.
-        step = forward_step(arena, brain.path[1]);
+        step = forward_step(arena, brain.path[1])?;
         if step.is_some() {
             brain.path.remove(0);
         }
@@ -599,7 +605,11 @@ pub(super) fn walk(arena: &mut Arena, i: usize, brain: &mut Brain, goal: Point, 
     let Some((_, direction, dest)) = step else {
         // The bot is some pixels off the grid: it moves to the grid cell near it.
         if let Some(node) = arena.nav.nearest(&arena.map, pos) {
-            if node != pos && dist(pos, node) <= 12.0 && arena.map.walk_end(pos, node, &[]) == node {
+            if node != pos
+                && dist(pos, node) <= 12.0
+                && arena.map.walk_end(pos, node, &[]) == node
+                && !arena.walk_blocked(i, pos, node, now)?
+            {
                 let actor = &mut arena.actors[i];
                 actor.position = node;
                 actor.motion = None;

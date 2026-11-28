@@ -375,7 +375,8 @@ def walk(arena,actor,brain,goal,now):
         # A dash/CC can leave a bot off the A* grid. Its closest diagonal may
         # clip a corner; all candidates still use native walking collision.
         return next((s for s in steps if s[0]<math.dist(pos,waypoint)
-                     and arena.geometry.walk_end(pos,s[2],water)==s[2]),None)
+                     and arena.geometry.walk_end(pos,s[2],water)==s[2]
+                     and not actor.walk_blocked(pos,s[2],now)),None)
     step=forward_step(path[0])
     if step is None and len(path)>1 and math.dist(pos,path[0])<24:
         # An off-grid bot can be just outside the arrival radius with no
@@ -390,7 +391,8 @@ def walk(arena,actor,brain,goal,now):
         # a native stop correction (a few px), then walk normally next tick.
         node=arena.navigation.nearest(pos)
         if (node is not None and tuple(node)!=tuple(pos) and math.dist(pos,node)<=12
-                and arena.geometry.walk_end(pos,tuple(node),water)==tuple(node)):
+                and arena.geometry.walk_end(pos,tuple(node),water)==tuple(node)
+                and not actor.walk_blocked(pos,tuple(node),now)):
             actor.position=tuple(node);actor.motion=None
             brain['repath_at']=now
             return [(1554,struct.pack('<IIhh',actor.scene_id,actor.id,*actor.position))]

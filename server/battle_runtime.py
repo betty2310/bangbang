@@ -674,6 +674,34 @@ class TankActions:
             return dest
         return self.arena.free_position(dest,self.clock()) or start
 
+    def body_present(self, now):
+        """A tank body that takes part in walking collision.
+
+        Native BUT_NOCOLLIDE (buff type 33) is "ignore body collision". A tank
+        that has left the battlefield (vanish, stasis, attach) has no body, as
+        for an acquired missile target. Stealth (type 26) keeps the body.
+        """
+        if self.id >> 26 or self.info.get('npc_template') or not self.alive:
+            return False
+        from map_objects import missile_target_present
+        return 33 not in self.buff_types(now) and missile_target_present(self, now)
+
+    def walk_blocked(self, start, end, now):
+        """An enemy tank body stops a walking step, as a wall does.
+
+        The bodies are the 72x72 boxes of SelfMoveRule.canMoveTo. A step away
+        from a body that this tank already overlaps stays legal, so tanks that
+        a spawn, a respawn or a skill put together can always separate.
+        Skill motion does not use this rule: each kit keeps its own contacts.
+        """
+        def inside(point, center):
+            return abs(point[0]-center[0]) < 72 and abs(point[1]-center[1]) < 72
+        bodies = [body for a in self.arena.actors.values()
+                  if a.camp != self.camp and not a.id >> 26
+                  and inside(end, body := a.position_at(now)) and a.body_present(now)]
+        return bool(bodies) and self.body_present(now) and any(
+            not inside(start, body) or math.dist(end, body) <= math.dist(start, body) for body in bodies)
+
     def has_buff(self, template, now):
         return self.active_buffs.get((self.id,template),(0,0))[1] > now
 
@@ -1708,6 +1736,14 @@ class TankActions:
                     packets.append(stop_move(self.scene_id,self.id,current))
                     return packets
                 end=self.arena.geometry.walk_end(start,dest,water)
+                current=self.position_at(now)
+                if start!=current and self.walk_blocked(current,start,now):
+                    # The client predicted a step into an enemy body that the
+                    # server refused (lag, or a body it does not see), then
+                    # walked on from there. Keep the server position.
+                    end=current
+                elif end==dest and end!=start and self.walk_blocked(start,end,now):
+                    end=start  # The server stop below, as at a wall.
                 if end==dest:
                     duration=max(1,round(math.dist(start,end)*1000/self._speed(now)))
                     self.position,self.motion=end,(start,end,now,now+duration)

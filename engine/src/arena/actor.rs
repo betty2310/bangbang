@@ -382,6 +382,42 @@ impl Arena {
         self.actors[i].buff_stacks.get(&template).copied().unwrap_or(1)
     }
 
+    /// `actor.body_present(now)`: a tank body that takes part in walking collision.
+    /// The second part is `missile_target_present(actor, now)` for the kits of this engine.
+    pub(crate) fn body_present(&self, i: usize, now: Ms) -> R<bool> {
+        let actor = &self.actors[i];
+        if actor.id >> 26 != 0 || actor.is_npc() || !actor.alive() {
+            return Ok(false);
+        }
+        let types = self.buff_types(i, now)?;
+        Ok(!types.contains(&33)
+            && !self.in_stasis(i)
+            && !(actor.ext.untargetable && actor.ext.damage_immune)
+            && !(self.is_untargetable(i)? && !types.contains(&26)))
+    }
+
+    /// `actor.walk_blocked(start, end, now)`: an enemy tank body stops a walking step.
+    pub(crate) fn walk_blocked(&self, i: usize, start: Point, end: Point, now: Ms) -> R<bool> {
+        let inside =
+            |point: Point, center: Point| (point.0 - center.0).abs() < 72.0 && (point.1 - center.1).abs() < 72.0;
+        let mut bodies = Vec::new();
+        for other in 0..self.actors.len() {
+            if self.actors[other].camp == self.actors[i].camp || self.actors[other].id >> 26 != 0 {
+                continue;
+            }
+            let body = self.position_at(other, now);
+            if inside(end, body) && self.body_present(other, now)? {
+                bodies.push(body);
+            }
+        }
+        if bodies.is_empty() || !self.body_present(i, now)? {
+            return Ok(false);
+        }
+        Ok(bodies
+            .iter()
+            .any(|&body| !inside(start, body) || dist(end, body) <= dist(start, body)))
+    }
+
     /// `actor.position_at(now)`.
     pub(crate) fn position_at(&self, i: usize, now: Ms) -> Point {
         let actor = &self.actors[i];
