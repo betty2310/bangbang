@@ -252,6 +252,7 @@ pub(crate) fn resume_packets(arena: &Arena, viewer: usize, now: Ms) -> R<Vec<Out
                 arena.fire_interval(position, now)?,
             ));
         }
+        packets.extend((actor.rules.resume_actor)(arena, position, viewer, now, Resume::AfterSpeed)?);
         if let Some(motion) = actor.motion.filter(|motion| motion.end > now) {
             let start = arena.position_at(position, now);
             let speed = round_float(dist(start, motion.dest) * 1000.0 / (motion.end - now) as f64).max(1);

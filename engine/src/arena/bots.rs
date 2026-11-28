@@ -355,18 +355,19 @@ fn think(arena: &mut Arena, i: usize, brain: &mut Brain, now: Ms) -> R<Vec<Out>>
     Ok(packets)
 }
 
-/// `_visible_kind(arena, observer, target, now, navigation=True)`: `None` when the bot
+/// `_visible_kind(arena, observer, target, now, navigation=...)`: `None` when the bot
 /// cannot select the target, else the rectangle of the target when it is an obstacle.
-fn visible_kind(arena: &Arena, observer: usize, target: usize, now: Ms) -> R<Option<Option<Rect>>> {
+fn visible_kind(arena: &Arena, observer: usize, target: usize, now: Ms, navigation: bool) -> R<Option<Option<Rect>>> {
     let (actor, other) = (&arena.actors[observer], &arena.actors[target]);
     let object = other.map_object();
     let barrier = object.is_some_and(|state| {
-        state.ordinary_obstacle || (arena.map_id == 34 && matches!(other.info.npc_template, Some(2034 | 2035)))
+        (navigation && !actor.is_npc() && state.ordinary_obstacle)
+            || (arena.map_id == 34 && matches!(other.info.npc_template, Some(2034 | 2035)))
     });
     if other.info.map_object && !barrier {
         return Ok(None);
     }
-    if !other.alive() || other.camp == actor.camp {
+    if !other.alive() || other.camp == actor.camp || arena.is_untargetable(target)? {
         return Ok(None);
     }
     let types = arena.buff_types(target, now)?;
@@ -374,6 +375,16 @@ fn visible_kind(arena: &Arena, observer: usize, target: usize, now: Ms) -> R<Opt
         return Ok(None);
     }
     Ok(Some(object.filter(|_| barrier).map(|state| state.map_rect)))
+}
+
+/// `observable(arena, observer, target, now)`: the observer sees the target in 960 px.
+pub(crate) fn observable(arena: &Arena, observer: usize, target: usize, now: Ms) -> R<bool> {
+    let Some(barrier) = visible_kind(arena, observer, target, now, false)? else {
+        return Ok(false);
+    };
+    let (start, pos) = (arena.position_at(observer, now), arena.position_at(target, now));
+    let exclude: Vec<Rect> = barrier.into_iter().collect();
+    Ok(dist(start, pos) <= 960.0 && arena.map.wall_contact(start, pos, 0.0, &exclude, false).is_none())
 }
 
 /// `observe(arena, actor, brain, now)`: the enemies and the obstacles that a tank of the
@@ -387,7 +398,7 @@ pub(super) fn observe(arena: &Arena, i: usize, previous: &[Observation], now: Ms
     let radius = 960.0;
     let mut seen = Vec::new();
     for target in 0..arena.actors.len() {
-        let Some(barrier) = visible_kind(arena, i, target, now)? else {
+        let Some(barrier) = visible_kind(arena, i, target, now, true)? else {
             continue;
         };
         let pos = arena.position_at(target, now);

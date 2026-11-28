@@ -313,6 +313,8 @@ pub enum Resume {
     BeforeBuffs,
     /// After the buffs of the actor, before its speed.
     AfterBuffs,
+    /// After the speed of the actor, before its motion (the resource `mp`).
+    AfterSpeed,
     /// The loop of the presentations after the projectiles (`channel`, `ready`).
     Presentation,
 }

@@ -401,6 +401,15 @@ pub struct AthenaGrant {
     pub step: Decimal,
 }
 
+/// The key of a stat loan (a key of `stat_loans`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoanKey {
+    /// `(groot.id, groot.generation, target.id, target.generation)`.
+    Groot(Id, u32, Id, u32),
+    /// `('dracula', dracula.id, token)`.
+    Dracula(Id, u32),
+}
+
 /// A stat loan of Groot or Dracula (`stat_loans` values).
 #[derive(Clone, Debug)]
 pub struct Loan {
@@ -427,7 +436,7 @@ pub struct Ext {
     pub dracula_ritual: bool,
     pub caocao_hostage: Option<Hostage>,
     pub athena_shield: Option<AthenaGrant>,
-    pub stat_loans: Dict<(Id, u32), Loan>,
+    pub stat_loans: Dict<LoanKey, Loan>,
     pub speed_lock: Option<u32>,
     pub water_wall: Option<WaterWall>,
     pub mp: i64,

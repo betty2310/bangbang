@@ -922,7 +922,8 @@ impl Arena {
             && row.get("nTypeParam") == Some("11")
             && row.get("fEffectValA").unwrap_or("0").parse::<Decimal>()? < Decimal::zero();
         let is_cc = matches!(effect, 30 | 35 | 36 | 39 | 62 | 66 | 88) || matches!(template, 357402 | 381203) || slow;
-        let bits = row.int_or("fEffectValB", 0)?;
+        // Python reads `fEffectValB` only for a silence; other buffs can have a fraction there.
+        let bits = if matches!(effect, 35 | 66) { row.int_or("fEffectValB", 0)? } else { 0 };
         let silence_chu_channel = matches!(effect, 35 | 66)
             && (bits == 0 || bits & 8 != 0)
             && self.actors[target].info.tank_id == 10_000_112
@@ -1416,7 +1417,7 @@ impl Arena {
     pub(crate) fn base_update(&mut self, i: usize, now: Ms) -> R<Vec<Out>> {
         let loans = &mut self.actors[i].ext.stat_loans;
         if loans.iter().any(|(_, loan)| loan.end <= now) {
-            let kept: Vec<((Id, u32), super::Loan)> = loans
+            let kept: Vec<(super::LoanKey, super::Loan)> = loans
                 .iter()
                 .filter(|(_, loan)| loan.end > now)
                 .map(|(key, loan)| (*key, loan.clone()))
