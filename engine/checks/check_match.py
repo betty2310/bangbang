@@ -76,6 +76,13 @@ K05_PLAYERS = ','.join([ZHAO_YUN, LU_BU, ZORO, SWORD_GOD, KIRITO, MULAN] + [ZHAO
 K05_PLAYERS_4 = ','.join([KIRITO, SWORD_GOD, MULAN, ZORO, GUNDAM, LU_BU, ZHAO_YUN, KIRITO, SWORD_GOD, MULAN])
 K05_BOTS = '--policy legacy --tanks ' + K05_PLAYERS
 K05_BOTS_4 = '--policy legacy --tanks ' + ','.join(([MULAN, KIRITO, SWORD_GOD, ZORO, LU_BU, ZHAO_YUN] * 2)[:10])
+# The tanks of the batch k06 (bot kit bot_ai06): SpongeBob, Diao Chan, Thuy Tinh, Fox, Elsa and Hikari.
+SPONGE, DIAO_CHAN, THUY_TINH, FOX, ELSA, HIKARI = '10000045', '10000074', '10000079', '10000086', '10000106', '10000107'
+K06_OPTIONS = '--player-tanks --skill-targets'
+K06_PLAYERS = ','.join([THUY_TINH, SPONGE, ELSA, GUNDAM, DIAO_CHAN, FOX, HIKARI, THUY_TINH, GUNDAM, GUNDAM])
+K06_PLAYERS_4 = ','.join([ELSA, THUY_TINH, FOX, GUNDAM, GUNDAM, HIKARI, DIAO_CHAN, GUNDAM, GUNDAM, GUNDAM])
+K06_BOTS = '--policy legacy --tanks ' + ','.join([SPONGE, DIAO_CHAN, THUY_TINH, FOX, ELSA, HIKARI] * 2)
+K06_WATER = '--policy legacy --tanks ' + ','.join([THUY_TINH, LUFFY, ELSA, HIKARI, THUY_TINH, LUFFY, THUY_TINH, LUFFY, ELSA, HIKARI])
 # Ten Gundams, the bots with the policy elite_v1 (Bot V3).
 ELITE = BOTS.replace('legacy', 'elite_v1')
 # (name, engine that must run the room, options of record_match.py)
@@ -174,6 +181,17 @@ CASES = (
      '--reconnect 1500'),
     ('k05_bots_map4', 'rust', f'{K05_BOTS_4} --player-tanks --skill-targets --aim --crystals --map 4 --inputs 2 '
      '--seed c52 --humans 2 --difficulty nightmare,hard --seconds 80 --pause 569'),
+    # SpongeBob, Diao Chan, Thuy Tinh, Fox, Elsa and Hikari (batch k06). The pauses come when a Thuy
+    # Tinh is frozen or holds a water wall, an Elsa channels, a Hikari holds its temple or a Diao Chan
+    # prepares a skill.
+    ('k06_players_map34', 'rust', f'--bots 0 --humans 6 --tanks {K06_PLAYERS} {K06_OPTIONS} --map 34 --inputs 1 '
+     '--seed c61 --meet 100 --seconds 80 --pause 2152 --reconnect 3000'),
+    ('k06_players_map4_crystals', 'rust', f'--bots 0 --humans 4 --tanks {K06_PLAYERS_4} {K06_OPTIONS} --map 4 '
+     '--inputs 1 --seed d61 --meet 100 --crystals --seconds 60 --pause 336'),
+    ('k06_bots_map34', 'rust', f'{K06_BOTS} --map 34 --inputs 3 --seed c1 --seconds 90 --pause 3266'),
+    # A water wall of a Thuy Tinh cuts the push of a Luffy (melee_common.accept_water_reclip).
+    ('k06_bots_map4_water', 'rust', f'{K06_WATER} {K06_OPTIONS} --map 4 --inputs 2 --humans 2 --seed a4 '
+     '--difficulty hard,nightmare --seconds 120'),
     # Bots with the policy elite_v1: the team orders, the fights in contact, the held basic
     # attack, the route search of a bot that is off the grid, and a pause (the times move).
     ('elite_5v5_map34', 'rust', f'{ELITE} --map 34 --inputs 3 --seed b0'),
