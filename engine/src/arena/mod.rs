@@ -6,7 +6,7 @@
 //! keeps the order of its operations, because the packets must be equal byte for byte.
 //!
 //! The arena has the rules of these rooms only: the maps of `SUPPORTED_MAPS`, and
-//! players and bots with the tanks of `SUPPORTED_TANKS`. The bots have the policy
+//! players and bots with the tanks of `tanks::ALL`. The bots have the policy
 //! `legacy` (`bots.rs`). `Arena::new` gives
 //! `ArenaError::Unsupported` for all other rooms, and the server then uses the Python
 //! engine for that room.
@@ -14,12 +14,13 @@
 mod actor;
 pub mod bots;
 mod dict;
+mod combat;
 mod entry;
-mod gundam;
 mod map_objects;
 mod pk_rules;
 #[cfg(feature = "python")]
 pub mod py;
+pub mod tanks;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -43,7 +44,6 @@ pub type Ms = i64;
 pub const FOREVER: Ms = i64::MAX;
 
 pub const GUNDAM: i64 = 10_000_019;
-pub const SUPPORTED_TANKS: [i64; 1] = [GUNDAM];
 /// Maps that have only walls, ordinary obstacles, repair boxes and air drops.
 pub const SUPPORTED_MAPS: [u32; 2] = [4, 34];
 
@@ -175,7 +175,7 @@ pub enum AttackKey {
 }
 
 impl AttackKey {
-    fn owner(&self) -> Id {
+    pub(crate) fn owner(&self) -> Id {
         match self {
             AttackKey::Event(owner, _) | AttackKey::Fresh(owner, _) | AttackKey::Attack(owner, ..) => *owner,
         }
@@ -202,6 +202,8 @@ pub struct Info {
     pub spawn_index: usize,
     pub npc_template: Option<i64>,
     pub map_object: bool,
+    /// `info['map_turret']`: a map object that shoots.
+    pub map_turret: bool,
     pub military: Vec<Attribute>,
     pub crystals: Vec<Attribute>,
     /// The level of a bot. A player and a map object have `Normal`.
@@ -229,9 +231,27 @@ pub struct MapAmmo {
     pub remaining: i64,
 }
 
-/// A projectile (`flight` dictionary with the kind `bullet`).
+/// The kind of a projectile or a moving hit (`flight['kind']`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FlightKind {
+    Bullet,
+    Dash,
+    /// Another kind of `_launch(kind, ...)`.
+    Other(&'static str),
+}
+
+/// The set of actors that a projectile hit (`flight['hits']`). Projectiles of one
+/// cast can share one set (`shared_hits`); a shared set is in `Arena::hit_sets`.
+#[derive(Clone, Debug)]
+pub enum HitSet {
+    Own(Vec<Id>),
+    Shared(u32),
+}
+
+/// A projectile (the `flight` dictionary).
 #[derive(Clone, Debug)]
 pub struct Flight {
+    pub kind: FlightKind,
     pub id: u32,
     pub start: Point,
     pub end: Point,
@@ -241,6 +261,7 @@ pub struct Flight {
     pub raw: Decimal,
     pub school: School,
     pub basic: bool,
+    /// The skill of the projectile; 0 when the dictionary has no `template`.
     pub template: i64,
     pub proc: bool,
     pub source_generation: u32,
@@ -248,20 +269,42 @@ pub struct Flight {
     pub target_generation: Option<u32>,
     pub pos: Point,
     pub speed: i64,
-    pub attacker_ap: Decimal,
+    /// `None` when the dictionary has no `attacker_ap`.
+    pub attacker_ap: Option<Decimal>,
+    pub lifesteal: Decimal,
+    pub reflected: bool,
     pub power: Decimal,
-    pub attack_key: AttackKey,
+    pub hits: HitSet,
+    pub through_walls: bool,
+    pub critical_display: bool,
+    /// `hp_fraction`: the damage is this part of the maximum HP of the target.
+    pub hp_fraction: Option<Decimal>,
+    /// `None` when the dictionary has no `attack_key`.
+    pub attack_key: Option<AttackKey>,
+    /// `context`: shared cast state of a kit.
+    pub context: Option<Box<dyn tanks::TankState>>,
+    /// Other keys that a kit adds.
+    pub extra: Option<Box<dyn tanks::TankState>>,
 }
 
-/// The state of a Gundam (`gundam_actions.GundamActions`).
-#[derive(Clone, Debug, Default)]
-pub struct Gundam {
-    /// The serial number of the laser that the tank prepares.
-    pub ready: Option<u32>,
-    pub cast_serial: u32,
-    pub combo_target: Option<(Id, u32)>,
-    pub combo_count: i64,
-    pub combo_until: Ms,
+impl Flight {
+    /// The times of the dictionary that `restore_arena` moves (`TIMES`).
+    pub(crate) fn rebase(&mut self, shift: &dyn Fn(&mut Ms)) {
+        shift(&mut self.begin);
+        shift(&mut self.finish);
+        shift(&mut self.previous);
+        if let Some(context) = &mut self.context {
+            context.rebase(shift);
+        }
+        if let Some(extra) = &mut self.extra {
+            extra.rebase(shift);
+        }
+    }
+
+    /// `flight.get('attack_key', (owner, order))` of `BattleArena.tick`.
+    pub(crate) fn key_or(&self, owner: Id, order: u64) -> AttackKey {
+        self.attack_key.clone().unwrap_or(AttackKey::Event(owner, order))
+    }
 }
 
 /// The repair that a repair box does on one tank.
@@ -287,8 +330,65 @@ pub struct MapObject {
 
 #[derive(Clone, Debug)]
 pub enum Kit {
-    Gundam(Gundam),
+    Tank(Box<dyn tanks::TankState>),
     MapObject(MapObject),
+}
+
+/// The state of a hostage of Cao Cao (`caocao_hostage`).
+#[derive(Clone, Debug)]
+pub struct Hostage {
+    pub end: Ms,
+    pub owner: Id,
+    pub generation: u32,
+}
+
+/// The shield grant of Athena on a target (`athena_shield`).
+#[derive(Clone, Debug)]
+pub struct AthenaGrant {
+    pub owner: Id,
+    pub generation: u32,
+    pub absorbed: Decimal,
+    pub step: Decimal,
+}
+
+/// A stat loan of Groot or Dracula (`stat_loans` values).
+#[derive(Clone, Debug)]
+pub struct Loan {
+    pub end: Ms,
+    pub armor_buff: i64,
+    pub attack_buff: i64,
+    /// `values`: the signed flat change of each stat field.
+    pub values: Vec<(&'static str, Decimal)>,
+}
+
+/// A water wall (`water_wall`): the centers of its blocks.
+#[derive(Clone, Debug)]
+pub struct WaterWall {
+    pub end: Ms,
+    pub blocks: Vec<Point>,
+}
+
+/// The attributes that other kits set on an actor and that the core reads. In Python
+/// they are attributes of the actor that are missing until a kit sets them.
+#[derive(Clone, Debug, Default)]
+pub struct Ext {
+    pub noel_box: Option<Id>,
+    pub dora_travel: bool,
+    pub dracula_ritual: bool,
+    pub caocao_hostage: Option<Hostage>,
+    pub athena_shield: Option<AthenaGrant>,
+    pub stat_loans: Dict<(Id, u32), Loan>,
+    pub speed_lock: Option<u32>,
+    pub water_wall: Option<WaterWall>,
+    pub mp: i64,
+    /// `skill_damage_multiplier`, as the text of `str(value)`, when it is not 1.
+    pub skill_damage_multiplier: Option<String>,
+    /// `info['untargetable']`.
+    pub untargetable: bool,
+    /// `info['damage_immune']`.
+    pub damage_immune: bool,
+    /// `info['death_floor']`.
+    pub death_floor: Option<Decimal>,
 }
 
 /// A tank or a map object (`battle_runtime.TankActions`).
@@ -325,6 +425,8 @@ pub struct Actor {
     pub map_shield_hits: i64,
     pub map_ammo_shot: Option<AttackKey>,
     pub damage_credit: Option<(Id, u32)>,
+    pub ext: Ext,
+    pub rules: &'static tanks::TankRules,
     pub kit: Kit,
 }
 
@@ -362,31 +464,17 @@ impl Actor {
         Ok(self.stats.decimal(field)?)
     }
 
-    pub fn gundam(&self) -> Option<&Gundam> {
-        match &self.kit {
-            Kit::Gundam(state) => Some(state),
-            Kit::MapObject(_) => None,
-        }
-    }
-
-    pub fn gundam_mut(&mut self) -> Option<&mut Gundam> {
-        match &mut self.kit {
-            Kit::Gundam(state) => Some(state),
-            Kit::MapObject(_) => None,
-        }
-    }
-
     pub fn map_object(&self) -> Option<&MapObject> {
         match &self.kit {
             Kit::MapObject(state) => Some(state),
-            Kit::Gundam(_) => None,
+            Kit::Tank(_) => None,
         }
     }
 
     pub fn map_object_mut(&mut self) -> Option<&mut MapObject> {
         match &mut self.kit {
             Kit::MapObject(state) => Some(state),
-            Kit::Gundam(_) => None,
+            Kit::Tank(_) => None,
         }
     }
 }
@@ -400,24 +488,23 @@ pub enum ActorEvent {
         key: (Id, i64),
         ident: u32,
     },
-    Missile {
+    /// `('damage', generation, raw, buff_id, version[, target[, source_generation]])`.
+    Damage {
         generation: u32,
-        target: Id,
-        target_generation: u32,
-        power: Decimal,
+        raw: Decimal,
+        buff_id: i64,
+        version: u32,
+        target: Option<Id>,
+        source_generation: Option<u32>,
     },
-    Laser {
-        token: u32,
-        generation: u32,
-        start: Point,
-        dest: Point,
-        power: Decimal,
-    },
+    ObjectExpire(u32),
     MapAmmoShot(Box<Flight>),
     MapRepair {
         token: u64,
         count: u8,
     },
+    /// An event of the kit of the actor.
+    Kit(Box<dyn tanks::TankState>),
 }
 
 /// The callback of a timed event.
@@ -553,8 +640,21 @@ pub struct Arena {
     /// The last time that the caller gave (`arena.clock()`).
     pub(crate) clock: Ms,
     pub(crate) damage_context: Option<AttackKey>,
-    /// The template of the projectile of the event in progress.
-    pub(crate) current_flight: Option<i64>,
+    /// The projectile of the event in progress (`arena.current_flight`).
+    pub(crate) current_flight: Option<Box<Flight>>,
+    /// The time of the event in progress (`arena.event_now`).
+    pub(crate) event_now: Option<Ms>,
+    /// `arena.current_slot`: the slot of the cast in progress.
+    pub(crate) current_slot: Option<u8>,
+    /// `arena.forced_basic_actor`.
+    pub(crate) forced_basic_actor: Option<Id>,
+    /// `arena.objects`: the scene objects of the kits, for reconnect snapshots.
+    pub(crate) objects: Dict<u32, Vec<u8>>,
+    /// The shared hit sets of projectiles (`shared_hits`).
+    #[allow(dead_code)]
+    pub(crate) hit_sets: HashMap<u32, Vec<Id>>,
+    #[allow(dead_code)]
+    pub(crate) hit_set_serial: u32,
     pub(crate) repair_serial: u64,
     pub(crate) uid: String,
     pub(crate) ranked: bool,
@@ -587,7 +687,7 @@ impl Arena {
             return unsupported("the owner of the room is not object 1");
         }
         for player in &spec.players {
-            if !SUPPORTED_TANKS.contains(&player.tank_id) {
+            if tanks::rules_for(player.tank_id).is_none() {
                 return unsupported(format!("tank {}", player.tank_id));
             }
             if !(1..=2).contains(&player.camp) {
@@ -669,6 +769,12 @@ impl Arena {
             clock: now,
             damage_context: None,
             current_flight: None,
+            event_now: None,
+            current_slot: None,
+            forced_basic_actor: None,
+            objects: Dict::new(),
+            hit_sets: HashMap::new(),
+            hit_set_serial: 0,
             repair_serial: 0,
             uid: spec.uid.clone(),
             ranked: spec.ranked,
@@ -697,7 +803,7 @@ impl Arena {
         }
         // The bots get the next start points of their camps, after the players.
         for bot in &spec.bots {
-            if !SUPPORTED_TANKS.contains(&bot.tank_id) {
+            if tanks::rules_for(bot.tank_id).is_none() {
                 return unsupported(format!("tank {}", bot.tank_id));
             }
             if !(1..=2).contains(&bot.camp) {
@@ -809,14 +915,19 @@ impl Arena {
                 Callback::OnSpawn(id) | Callback::Actor(id, _) => *id,
             };
             let flight = match &event.payload {
-                Callback::Actor(_, ActorEvent::Flight(flight)) => Some((flight.attack_key.clone(), flight.template)),
+                Callback::Actor(_, ActorEvent::Flight(flight)) => Some(flight.clone()),
                 _ => None,
             };
-            self.current_flight = flight.as_ref().map(|(_, template)| *template);
-            self.damage_context = Some(flight.map_or(AttackKey::Event(owner, event.order), |(key, _)| key));
-            let result = self.dispatch(due, event.payload);
+            self.damage_context = Some(match &flight {
+                Some(flight) => flight.key_or(owner, event.order),
+                None => AttackKey::Event(owner, event.order),
+            });
+            self.current_flight = flight.clone();
+            self.event_now = Some(due);
+            let result = self.dispatch_event(due, owner, flight.as_deref(), event.payload);
             self.damage_context = None;
             self.current_flight = None;
+            self.event_now = None;
             packets.extend(result?);
         }
         if self.pk.finished {
@@ -831,12 +942,40 @@ impl Arena {
         Ok(packets)
     }
 
+    /// The body of the loop of `BattleArena.tick` for one event: the water and
+    /// Aquaman checks of a projectile, then the callback.
+    fn dispatch_event(&mut self, due: Ms, owner: Id, flight: Option<&Flight>, callback: Callback) -> R<Vec<Out>> {
+        let Some(flight) = flight else {
+            return self.dispatch(due, callback);
+        };
+        let source = self.must_find(owner)?;
+        if self.aquaman_absorbs(source, flight, due)? {
+            return Ok(vec![actor::expired_bullet(flight.id)?]);
+        }
+        let wall_due = self.water_blocked_flight(flight, due);
+        let mut packets = self.dispatch(wall_due.unwrap_or(due), callback)?;
+        if wall_due.is_some() {
+            // The rest of the path of this projectile ends at the water; other events stay.
+            let before = self.pending.len();
+            let ident = flight.id;
+            self.pending.retain(|event| {
+                !matches!(&event.payload, Callback::Actor(id, ActorEvent::Flight(other)) if *id == owner && other.id == ident)
+            });
+            if self.pending.len() != before {
+                packets.push(actor::expired_bullet(ident)?);
+            }
+        }
+        Ok(packets)
+    }
+
     fn dispatch(&mut self, now: Ms, callback: Callback) -> R<Vec<Out>> {
         match callback {
             Callback::MapTick => self.map_tick(now),
             Callback::PkTick => self.pk_tick(now),
-            // `on_spawn` does nothing for the tanks and the map objects of this engine.
-            Callback::OnSpawn(_) => Ok(Vec::new()),
+            Callback::OnSpawn(id) => {
+                let position = self.must_find(id)?;
+                (self.actors[position].rules.on_spawn)(self, position, now)
+            }
             Callback::Actor(id, event) => {
                 let position = self.must_find(id)?;
                 self.actor_event(position, now, event)
@@ -922,8 +1061,17 @@ impl Arena {
             if let Some(attack) = &mut actor.last_attack {
                 shift(&mut attack.begin);
             }
+            if let Some(hostage) = &mut actor.ext.caocao_hostage {
+                shift(&mut hostage.end);
+            }
+            for loan in actor.ext.stat_loans.values_mut() {
+                shift(&mut loan.end);
+            }
+            if let Some(wall) = &mut actor.ext.water_wall {
+                shift(&mut wall.end);
+            }
             match &mut actor.kit {
-                Kit::Gundam(state) => shift(&mut state.combo_until),
+                Kit::Tank(state) => state.rebase(&shift),
                 Kit::MapObject(state) => {
                     if let Some(repair) = &mut state.repair {
                         shift(&mut repair.begin);
@@ -961,11 +1109,12 @@ impl Arena {
         for event in events.events() {
             let mut event = event.clone();
             event.due += delta as f64;
-            if let Callback::Actor(_, ActorEvent::Flight(flight) | ActorEvent::MapAmmoShot(flight)) = &mut event.payload
-            {
-                shift(&mut flight.begin);
-                shift(&mut flight.finish);
-                shift(&mut flight.previous);
+            match &mut event.payload {
+                Callback::Actor(_, ActorEvent::Flight(flight) | ActorEvent::MapAmmoShot(flight)) => {
+                    flight.rebase(&shift);
+                }
+                Callback::Actor(_, ActorEvent::Kit(state)) => state.rebase(&shift),
+                _ => {}
             }
             moved.push(event);
         }

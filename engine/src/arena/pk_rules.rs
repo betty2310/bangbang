@@ -159,7 +159,7 @@ pub(crate) fn death(arena: &mut Arena, victim: usize, now: Ms) -> R<Vec<Out>> {
     arena.pk.multi.remove(&victim_id);
     if let Some((position, id, _)) = killer.filter(|(_, _, killer_camp)| *killer_camp == camp) {
         // An attack that is not a projectile shows the basic attack of the killer.
-        let skill = match arena.current_flight {
+        let skill = match arena.current_flight.as_ref().map(|flight| flight.template) {
             Some(template) if template != 0 => template,
             _ => arena
                 .tables

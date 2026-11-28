@@ -8,7 +8,7 @@ use crate::protocol::{self, Scene, Writer};
 
 use super::actor::{attribute_packet, pack_i16, scene};
 use super::{
-    ceil_decimal, gundam, map_objects, pk_rules, round_float, round_point, ActorEvent, Arena, Callback, Ms, Out,
+    ceil_decimal, map_objects, pk_rules, round_float, round_point, ActorEvent, Arena, Callback, Ms, Out,
     FOREVER, R, SKILL_TABLE, TANK_BASE_TABLE,
 };
 
@@ -103,7 +103,7 @@ pub(crate) fn self_snapshot_packets(arena: &Arena, i: usize, now: Ms) -> R<Vec<O
             continue;
         }
         if actor.cooldown(slot).is_some() {
-            let mut body = gundam::cooldown_packet(arena, i, slot)?.body;
+            let mut body = (arena.actors[i].rules.cooldown_packet)(arena, i, slot)?.body;
             body.truncate(22);
             skills.push(body);
         } else {
@@ -218,7 +218,7 @@ pub(crate) fn resume_packets(arena: &Arena, viewer: usize, now: Ms) -> R<Vec<Out
             packets.push(Out::new(1553, writer.finish()));
         }
         for (slot, _) in &actor.cooldowns {
-            packets.push(gundam::cooldown_packet(arena, position, *slot)?);
+            packets.push((arena.actors[position].rules.cooldown_packet)(arena, position, *slot)?);
         }
         for ((owner, template), (ident, end)) in arena.active_buffs.iter() {
             if *owner != actor.id || *end <= now {
@@ -270,21 +270,9 @@ pub(crate) fn resume_packets(arena: &Arena, viewer: usize, now: Ms) -> R<Vec<Out
             continue;
         };
         match event {
-            ActorEvent::Laser {
-                token,
-                generation,
-                start,
-                dest,
-                ..
-            } => {
-                let actor = &arena.actors[arena.must_find(*owner)?];
-                let ready = actor.gundam().and_then(|state| state.ready);
-                if ready == Some(*token) && actor.alive() && actor.generation == *generation {
-                    packets.push(scene(Scene {
-                        skills: vec![protocol::skill_event(302_801, *start, *dest, 0, *owner, 1)?],
-                        ..Default::default()
-                    })?);
-                }
+            ActorEvent::Kit(state) => {
+                let position = arena.must_find(*owner)?;
+                packets.extend((arena.actors[position].rules.resume_event)(arena, position, state.as_ref(), now)?);
             }
             ActorEvent::Flight(flight) if flight.finish > now => {
                 let position = if flight.target.is_some() {

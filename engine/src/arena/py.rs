@@ -11,7 +11,7 @@ use crate::tables::py::PyTables;
 
 use super::bots::Difficulty;
 use super::{
-    entry, gundam, pk_rules, Arena, ArenaError, ArenaSpec, Attribute, BotSpec, Id, Ms, NpcSpec, Out, PlayerSpec,
+    entry, pk_rules, Arena, ArenaError, ArenaSpec, Attribute, BotSpec, Id, Ms, NpcSpec, Out, PlayerSpec,
 };
 
 create_exception!(
@@ -246,7 +246,8 @@ impl PyArena {
 
     /// `actor._cooldown(slot)`.
     fn cooldown<'py>(&self, py: Python<'py>, id: Id, slot: u8) -> PyResult<(u16, Bound<'py, PyBytes>)> {
-        let packet = gundam::cooldown_packet(&self.inner, self.position(id)?, slot).map_err(error)?;
+        let position = self.position(id)?;
+        let packet = (self.inner.actors[position].rules.cooldown_packet)(&self.inner, position, slot).map_err(error)?;
         Ok((packet.id, PyBytes::new(py, &packet.body)))
     }
 
@@ -412,6 +413,6 @@ impl PyArena {
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("Unsupported", m.py().get_type::<Unsupported>())?;
     m.add("ARENA_MAPS", super::SUPPORTED_MAPS.to_vec())?;
-    m.add("ARENA_TANKS", super::SUPPORTED_TANKS.to_vec())?;
+    m.add("ARENA_TANKS", super::tanks::tank_ids())?;
     m.add_class::<PyArena>()
 }

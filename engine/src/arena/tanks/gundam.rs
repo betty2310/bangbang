@@ -5,8 +5,137 @@ use crate::decimal::Decimal;
 use crate::geometry::{dist, hypot, point_at, Point, TANK_CONTACT_RADIUS};
 use crate::protocol::{self, Scene, Writer};
 
-use super::actor::{scene, Stat};
-use super::{round_point, ActorEvent, Arena, Id, Ms, Out, CTX, R};
+use super::super::actor::{scene, Stat};
+use super::super::{round_point, ActorEvent, Arena, ArenaError, Id, Ms, Out, CTX, R};
+use super::{Action, Flag, TankRules, TankState, DEFAULT};
+use crate::tank_state;
+
+/// `GUNDAM`.
+pub(crate) const TANK: i64 = 10_000_019;
+
+/// The state of a Gundam (`gundam_actions.GundamActions`).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Gundam {
+    /// The serial number of the laser that the tank prepares.
+    pub ready: Option<u32>,
+    pub cast_serial: u32,
+    pub combo_target: Option<(Id, u32)>,
+    pub combo_count: i64,
+    pub combo_until: Ms,
+}
+tank_state!(Gundam, |state, shift| shift(&mut state.combo_until));
+
+/// The timed events of a Gundam.
+#[derive(Clone, Debug)]
+pub(crate) enum GundamEvent {
+    /// `missile`: one missile of the skill of slot 1 starts.
+    Missile {
+        generation: u32,
+        target: Id,
+        target_generation: u32,
+        power: Decimal,
+    },
+    /// `laser`: the prepared laser of slot 2 fires.
+    Laser {
+        token: u32,
+        generation: u32,
+        start: Point,
+        dest: Point,
+        power: Decimal,
+    },
+}
+tank_state!(GundamEvent);
+
+pub(crate) static RULES: TankRules = TankRules {
+    tank_id: TANK,
+    init,
+    cast,
+    cooldown_packet,
+    event,
+    on_bullet_hit,
+    interrupt,
+    on_death,
+    update,
+    blocked,
+    flag,
+    resume_event,
+    ..DEFAULT
+};
+
+fn init(_: &Arena, actor: &mut super::super::Actor, _: Ms) -> R<()> {
+    actor.kit = super::super::Kit::Tank(Box::new(Gundam::default()));
+    Ok(())
+}
+
+fn state(arena: &Arena, i: usize) -> R<&Gundam> {
+    arena.actors[i].state::<Gundam>()
+}
+
+fn state_mut(arena: &mut Arena, i: usize) -> R<&mut Gundam> {
+    arena.actors[i].state_mut::<Gundam>()
+}
+
+/// `GundamActions.blocked(action, now)`.
+fn blocked(arena: &Arena, i: usize, action: Action, now: Ms) -> R<bool> {
+    Ok(arena.base_blocked(i, action, now)? || state(arena, i)?.ready.is_some())
+}
+
+/// `GundamActions.update(now)`.
+fn update(arena: &mut Arena, i: usize, now: Ms) -> R<Vec<Out>> {
+    let state = state_mut(arena, i)?;
+    if now >= state.combo_until {
+        state.combo_target = None;
+        state.combo_count = 0;
+    }
+    arena.base_update(i, now)
+}
+
+fn flag(arena: &Arena, i: usize, flag: Flag) -> bool {
+    flag == Flag::Ready && state(arena, i).is_ok_and(|state| state.ready.is_some())
+}
+
+fn event(arena: &mut Arena, i: usize, now: Ms, event: Box<dyn TankState>) -> R<Vec<Out>> {
+    let Some(event) = event.as_any().downcast_ref::<GundamEvent>() else {
+        return Err(ArenaError::Failure(format!("not a Gundam event: {event:?}")));
+    };
+    match event.clone() {
+        GundamEvent::Missile {
+            generation,
+            target,
+            target_generation,
+            power,
+        } => missile(arena, i, now, generation, target, target_generation, &power),
+        GundamEvent::Laser {
+            token,
+            generation,
+            start,
+            dest,
+            power,
+        } => laser(arena, i, now, token, generation, start, dest, &power),
+    }
+}
+
+/// The laser that a Gundam prepares, for `resume_packets`.
+fn resume_event(arena: &Arena, i: usize, event: &dyn TankState, _: Ms) -> R<Vec<Out>> {
+    let Some(GundamEvent::Laser {
+        token,
+        generation,
+        start,
+        dest,
+        ..
+    }) = event.as_any().downcast_ref::<GundamEvent>()
+    else {
+        return Ok(Vec::new());
+    };
+    let actor = &arena.actors[i];
+    if state(arena, i)?.ready == Some(*token) && actor.alive() && actor.generation == *generation {
+        return Ok(vec![scene(Scene {
+            skills: vec![protocol::skill_event(302_801, *start, *dest, 0, actor.id, 1)?],
+            ..Default::default()
+        })?]);
+    }
+    Ok(Vec::new())
+}
 
 /// `EXTRA_MISSILE_CHANCE`: the chance of one more missile after a basic attack hits.
 const EXTRA_MISSILE_CHANCE: f64 = 0.25;
@@ -28,10 +157,10 @@ fn add_value(arena: &Arena, effect: i64) -> R<Decimal> {
 }
 
 /// `actor._cooldown(slot)`: packet 1572 with the end of the cooldown of a slot.
-pub(crate) fn cooldown_packet(arena: &Arena, i: usize, slot: u8) -> R<Out> {
+fn cooldown_packet(arena: &Arena, i: usize, slot: u8) -> R<Out> {
     let actor = &arena.actors[i];
     let (Some(skill), Some(end)) = (slot_skill(slot), actor.cooldown(slot)) else {
-        return Err(super::ArenaError::Failure(format!("no skill slot {slot}")));
+        return Err(ArenaError::Failure(format!("no skill slot {slot}")));
     };
     let mut body = protocol::props(skill as u32, slot, -1, end as u64, 0);
     body.extend_from_slice(&actor.id.to_le_bytes());
@@ -39,15 +168,13 @@ pub(crate) fn cooldown_packet(arena: &Arena, i: usize, slot: u8) -> R<Out> {
 }
 
 /// `GundamActions.interrupt(now)`: a prepared laser stops.
-pub(crate) fn interrupt(arena: &mut Arena, i: usize, now: Ms) -> R<Vec<Out>> {
-    if !arena.actors[i].gundam().is_some_and(|state| state.ready.is_some()) {
+fn interrupt(arena: &mut Arena, i: usize, now: Ms, _stun: bool) -> R<Vec<Out>> {
+    if state(arena, i)?.ready.is_none() {
         return Ok(Vec::new());
     }
     let wait = arena.skill_cooldown(i, arena.skill_row(302_801)?.int("iSkillBreakCoolTime")?, 2)?;
+    state_mut(arena, i)?.ready = None;
     let actor = &mut arena.actors[i];
-    if let Some(state) = actor.gundam_mut() {
-        state.ready = None;
-    }
     actor.set_cooldown(2, now + wait);
     let mut writer = Writer::new();
     writer.u32(actor.id).u32(302_801);
@@ -55,20 +182,20 @@ pub(crate) fn interrupt(arena: &mut Arena, i: usize, now: Ms) -> R<Vec<Out>> {
 }
 
 /// `GundamActions.on_death()`.
-pub(crate) fn on_death(arena: &mut Arena, i: usize) {
-    if let Some(state) = arena.actors[i].gundam_mut() {
-        state.ready = None;
-        state.combo_target = None;
-        state.combo_count = 0;
-        state.combo_until = 0;
-    }
+fn on_death(arena: &mut Arena, i: usize) -> R<()> {
+    let state = state_mut(arena, i)?;
+    state.ready = None;
+    state.combo_target = None;
+    state.combo_count = 0;
+    state.combo_until = 0;
+    Ok(())
 }
 
 /// `GundamActions.on_bullet_hit(flight, target, now)`.
-pub(crate) fn on_bullet_hit(
+fn on_bullet_hit(
     arena: &mut Arena,
     i: usize,
-    flight: &super::Flight,
+    flight: &super::super::Flight,
     target: usize,
     now: Ms,
 ) -> R<Vec<Out>> {
@@ -88,9 +215,7 @@ pub(crate) fn on_bullet_hit(
     }
     let key = (target_id, arena.actors[target].generation);
     let mark_time = arena.buff_row(302_601)?.int("iPersistTime")?;
-    let Some(state) = arena.actors[i].gundam_mut() else {
-        return Ok(packets);
-    };
+    let state = state_mut(arena, i)?;
     if state.combo_target != Some(key) || now >= state.combo_until {
         state.combo_count = 0;
     }
@@ -101,13 +226,11 @@ pub(crate) fn on_bullet_hit(
     // `_clear_marks(target)`.
     for template in [302_601, 302_602] {
         if let Some((ident, _)) = arena.active_buffs.remove(&(target_id, template)) {
-            packets.push(super::actor::buff_removed(target_id, ident));
+            packets.push(super::super::actor::buff_removed(target_id, ident));
         }
     }
     if count == 3 {
-        if let Some(state) = arena.actors[i].gundam_mut() {
-            state.combo_count = 0;
-        }
+        state_mut(arena, i)?.combo_count = 0;
         packets.extend(arena.buff(i, 302_612, now, Some(target_id), None, None)?);
         let raw = flight.power.mul(&add_value(arena, 302_611)?, &CTX)?;
         packets.extend(arena.damage(i, &raw, now, target, School::Energy, true, None)?.0);
@@ -136,7 +259,7 @@ pub(crate) fn on_bullet_hit(
 }
 
 /// The event `missile`: one missile of the skill of slot 1 starts.
-pub(crate) fn missile(
+fn missile(
     arena: &mut Arena,
     i: usize,
     now: Ms,
@@ -170,7 +293,7 @@ pub(crate) fn missile(
 
 /// The event `laser`: the prepared laser of slot 2 fires.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn laser(
+fn laser(
     arena: &mut Arena,
     i: usize,
     now: Ms,
@@ -180,15 +303,13 @@ pub(crate) fn laser(
     dest: Point,
     power: &Decimal,
 ) -> R<Vec<Out>> {
+    let ready = state(arena, i)?.ready;
     let actor = &arena.actors[i];
-    let ready = actor.gundam().and_then(|state| state.ready);
     if !actor.alive() || actor.generation != generation || ready != Some(token) {
         return Ok(Vec::new());
     }
     let (id, camp) = (actor.id, actor.camp);
-    if let Some(state) = arena.actors[i].gundam_mut() {
-        state.ready = None;
-    }
+    state_mut(arena, i)?.ready = None;
     let mut packets = vec![scene(Scene {
         skills: vec![protocol::skill_event(302_801, start, dest, 0, id, 0)?],
         ..Default::default()
@@ -294,12 +415,12 @@ pub(crate) fn cast(
         let (count, interval) = (row.int("iCount")?, row.int("iInterval")?);
         let (victim, victim_generation) = (arena.actors[position].id, arena.actors[position].generation);
         for number in 1..=count {
-            let event = ActorEvent::Missile {
+            let event = ActorEvent::Kit(Box::new(GundamEvent::Missile {
                 generation,
                 target: victim,
                 target_generation: victim_generation,
                 power: power.clone(),
-            };
+            }));
             arena.queue_actor(id, now + number * interval, event);
         }
         return Ok(vec![
@@ -338,12 +459,12 @@ pub(crate) fn cast(
             end = point_at(body, end, if fraction > 0.0 { fraction } else { 0.0 });
         }
         let end = round_point(end);
-        let duration = arena.set_motion(i, body, end, speed, now, 3);
+        let duration = arena.set_motion(i, body, end, speed, now, 3)?;
         arena.actors[i].forced_until = now + duration;
         let end = arena.actors[i].motion.map_or(end, |motion| motion.dest);
         packets.extend(stopped);
         packets.push(scene(Scene {
-            moves: vec![protocol::move_event(end, super::actor::pack_i16(speed)?, 3, id)?],
+            moves: vec![protocol::move_event(end, super::super::actor::pack_i16(speed)?, 3, id)?],
             ..Default::default()
         })?);
         packets.push(cooldown_packet(arena, i, slot)?);
@@ -352,9 +473,7 @@ pub(crate) fn cast(
     // Slot 2: the tank stops and prepares the laser.
     let ready_time = arena.skill_row(skill)?.int("iReadyTime")?;
     let token = {
-        let Some(state) = arena.actors[i].gundam_mut() else {
-            return Ok(Vec::new());
-        };
+        let state = state_mut(arena, i)?;
         state.cast_serial += 1;
         state.ready = Some(state.cast_serial);
         state.cast_serial
@@ -362,13 +481,13 @@ pub(crate) fn cast(
     let (body, stopped) = arena.prepare_displacement(i, now)?;
     arena.actors[i].position = if stopped.is_empty() { start } else { body };
     arena.actors[i].motion = None;
-    let event = ActorEvent::Laser {
+    let event = ActorEvent::Kit(Box::new(GundamEvent::Laser {
         token,
         generation,
         start,
         dest,
         power,
-    };
+    }));
     arena.queue_actor(id, now + ready_time, event);
     let mut packets = vec![
         scene(Scene {

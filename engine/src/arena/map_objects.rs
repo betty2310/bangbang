@@ -7,10 +7,43 @@ use crate::geometry::{dist, rect_contact, Point, Rect};
 use crate::protocol::Writer;
 
 use super::actor::{damage_number, fire_packet, removed_packet};
+use super::tanks::{TankRules, DEFAULT};
 use super::{
     ceil_decimal, dec, round_point, ActorEvent, Arena, Drop, Flight, Id, Info, Kit, MapAmmo, MapObject, Ms, Out,
     Repair, CTX, GUNDAM, NPC_TABLE, R, TANK_BASE_TABLE,
 };
+
+/// The methods that `MapObject` overrides.
+pub(crate) static RULES: TankRules = TankRules {
+    sync_speed: |_, _, _| Ok(Vec::new()),
+    reject_buff,
+    cc_immune: |_, _, _, _| Ok(true),
+    set_motion,
+    move_destination: |arena, i, _, _| Ok(arena.actors[i].spawn),
+    restore_hp: |_, _, _, _| Ok(Vec::new()),
+    add_shield: |_, _, _, _, _, _, _| Ok(Vec::new()),
+    update: |_, _, _| Ok(Vec::new()),
+    commit_hp,
+    ..DEFAULT
+};
+
+/// `MapObject.reject_buff(row, source, now)`: a map object takes only its own repair mark.
+fn reject_buff(arena: &mut Arena, i: usize, template: i64, source: usize, _: Ms) -> R<bool> {
+    let repair_box = arena.actors[i].map_object().is_some_and(|object| object.repair_box);
+    Ok(!(repair_box && source == i && template == 40001))
+}
+
+/// `MapObject._set_motion`: a map object does not move.
+fn set_motion(arena: &mut Arena, i: usize, _: Point, _: Point, _: i64, now: Ms, _: u8) -> R<i64> {
+    let actor = &mut arena.actors[i];
+    actor.motion = Some(super::Motion {
+        start: actor.spawn,
+        dest: actor.spawn,
+        begin: now,
+        end: now + 1,
+    });
+    Ok(1)
+}
 
 /// `ORDINARY_TEMPLATES`: obstacles that lose a quarter of their HP with each hit.
 pub(crate) const ORDINARY_TEMPLATES: [i64; 51] = {
@@ -56,6 +89,7 @@ pub(crate) fn install(arena: &mut Arena, now: Ms) -> R<()> {
             spawn_index: 0,
             npc_template: Some(npc.template),
             map_object: true,
+            map_turret: false,
             military: Vec::new(),
             crystals: Vec::new(),
             difficulty: Default::default(),
@@ -89,7 +123,7 @@ pub(crate) fn install(arena: &mut Arena, now: Ms) -> R<()> {
         // An ordinary obstacle has no camp, so that the two camps can hit it.
         let camp = if ordinary { 0 } else { npc.camp };
         let id = (3 << 26) | npc.instance;
-        let mut actor = arena.new_actor(id, info, camp, (npc.x, npc.y), stats, Kit::MapObject(object), now)?;
+        let mut actor = arena.new_actor(id, info, camp, (npc.x, npc.y), stats, &RULES, Kit::MapObject(object), now)?;
         actor.cooldowns.clear();
         arena.add_actor(actor);
     }
@@ -172,11 +206,11 @@ pub(crate) fn commit_hp(arena: &mut Arena, i: usize, hp: &Decimal, now: Ms, crit
 /// `MapObject.cancel_repair(now)`.
 fn cancel_repair(arena: &mut Arena, i: usize, now: Ms) -> R<Vec<Out>> {
     let cast = arena.actors[i].map_object_mut().and_then(|object| object.repair.take());
-    let mut packets = arena.remove_buff(i, 40001, now, false)?;
+    let mut packets = arena.remove_buff(i, 40001, now)?;
     if let Some(cast) = cast {
         if let Some(target) = arena.find(cast.target) {
             if arena.actors[target].generation == cast.generation {
-                packets.extend(arena.remove_buff(target, 10, now, false)?);
+                packets.extend(arena.remove_buff(target, 10, now)?);
             }
         }
     }
@@ -385,7 +419,7 @@ pub(crate) fn tick(arena: &mut Arena, now: Ms) -> R<Vec<Out>> {
                 418 => packets.extend(arena.buff(tank, 30106, now, None, Some(30000), None)?),
                 105 | 106 => {
                     for buff in [203, 204] {
-                        packets.extend(arena.remove_buff(tank, buff, now, false)?);
+                        packets.extend(arena.remove_buff(tank, buff, now)?);
                     }
                     arena.actors[tank].map_ammo = Some(MapAmmo {
                         template: item.template,
@@ -427,12 +461,12 @@ pub(crate) fn enhance_shot(arena: &mut Arena, i: usize, flight: &Flight, now: Ms
             return Ok(Vec::new());
         }
     }
-    if actor.map_ammo_shot.as_ref() == Some(&flight.attack_key) {
+    if actor.map_ammo_shot == flight.attack_key {
         return Ok(Vec::new());
     }
     let generation = actor.generation;
     let actor = &mut arena.actors[i];
-    actor.map_ammo_shot = Some(flight.attack_key.clone());
+    actor.map_ammo_shot = flight.attack_key.clone();
     let remaining = ammo.remaining - 1;
     if let Some(current) = &mut actor.map_ammo {
         current.remaining = remaining;
@@ -458,7 +492,7 @@ pub(crate) fn enhance_shot(arena: &mut Arena, i: usize, flight: &Flight, now: Ms
     if remaining == 0 {
         arena.actors[i].map_ammo = None;
         let buff = if ammo.template == 105 { 203 } else { 204 };
-        packets.extend(arena.remove_buff(i, buff, now, false)?);
+        packets.extend(arena.remove_buff(i, buff, now)?);
     }
     Ok(packets)
 }

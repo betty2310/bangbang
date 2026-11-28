@@ -12,7 +12,7 @@ use crate::geometry::{dist, hypot, point_at, py_round, rect_contact, BattleMap, 
 use crate::protocol::{self, Scene, Writer};
 
 use super::actor::{pack_i16, scene, DIRECTIONS};
-use super::{gundam, map_objects, sum_floats, ActorEvent, Arena, AttackKey, Callback, Id, Ms, Out, R};
+use super::{map_objects, sum_floats, ActorEvent, Arena, AttackKey, Callback, Id, Ms, Out, R};
 
 /// The level of the bots of one camp (`bot_difficulty.LEVELS`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -561,7 +561,7 @@ fn legacy_aim(arena: &mut Arena, i: usize, observation: &Observation, now: Ms) -
 
 /// `perform(arena, actor, slot, dest, target, now)`: the bot uses a skill slot.
 fn perform(arena: &mut Arena, i: usize, slot: u8, dest: Point, target: Id, now: Ms) -> R<Vec<Out>> {
-    if arena.skill_sealed(i, now)? {
+    if arena.skill_sealed(i, slot, now)? {
         return Ok(Vec::new());
     }
     // `actor.cooldowns.get(slot, now + 1) > now`.
@@ -572,13 +572,13 @@ fn perform(arena: &mut Arena, i: usize, slot: u8, dest: Point, target: Id, now: 
     let command = arena.new_id(2);
     arena.damage_context = Some(AttackKey::Attack(id, generation, 0, command));
     let start = arena.position_at(i, now);
-    let cast = gundam::cast(arena, i, slot, start, dest, target, now);
+    let cast = (arena.actors[i].rules.cast)(arena, i, slot, start, dest, target, now);
     arena.damage_context = None;
     let mut packets = cast?;
     if !packets.is_empty() {
         arena.actors[i].pk_safe_until = 0;
         if arena.has_buff(id, 30105, now) {
-            packets.extend(arena.remove_buff(i, 30105, now, false)?);
+            packets.extend(arena.remove_buff(i, 30105, now)?);
         }
     }
     Ok(packets)
