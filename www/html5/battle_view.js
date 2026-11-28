@@ -202,9 +202,12 @@ export class BattleView {
       $('battle-sound').textContent = this.audio.enabled ? 'Tắt âm thanh' : 'Bật âm thanh';
       $('battle-sound').setAttribute('aria-pressed', String(this.audio.enabled));
     });
+    // Fullscreen covers the whole page, so it stays on across the lobby,
+    // battles, and results. A fullscreen battle panel would make the lobby
+    // inert once the panel hides after a match.
     this.toggleFullscreen = async () => {
       if (document.fullscreenElement) await document.exitFullscreen();
-      else await $('battle-panel').requestFullscreen();
+      else await document.documentElement.requestFullscreen();
     };
     $('battle-fullscreen').onclick = () => run(()=>this.toggleFullscreen());
     $('robo-sound').onclick = () => run(async () => {

@@ -1,7 +1,7 @@
 // A single settings surface for the lobby and battle. It lives outside the
-// hidden lobby stage and inside the active fullscreen element when necessary.
+// hidden lobby stage. Fullscreen covers the whole page, so body is visible.
 export function createSettingsSurface({document:doc=globalThis.document,width=726,height=510}={}) {
-  const parent=doc.fullscreenElement||doc.body;
+  const parent=doc.body;
   const root=doc.createElement('div');root.className='m8-shell m85-settings-surface';
   root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');root.setAttribute('aria-label','Cài đặt');
   const stage=doc.createElement('div');stage.className='m85-settings-stage';root.append(stage);

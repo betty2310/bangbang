@@ -56,6 +56,8 @@ Nếu trình duyệt không tự mở, sao chép địa chỉ **Game** trong c�
 | Bắn thường | Chuột trái |
 | Kỹ năng | Xem phím ngay trên ô kỹ năng; thường là E, Space, R và Q tùy tank |
 
+Muốn chơi toàn màn hình: bấm nút bánh răng (Cài đặt), chọn **T.LẬP ĐỒ HỌA** rồi bấm **Toàn màn hình**. Dùng được ở sảnh và trong trận; game giữ toàn màn hình khi vào trận, xem kết quả và về sảnh. Bấm Esc hoặc bấm lại nút (lúc này là **Thoát toàn màn hình**) để thoát.
+
 Mỗi tank có kỹ năng khác nhau. Xem biểu tượng, mô tả và thời gian hồi trong game. Có thể chỉnh phím và cách dùng kỹ năng trong phần cài đặt; tài khoản mẫu có thể đã lưu lựa chọn riêng. Nếu đang nhập chat hoặc ô chữ, đưa thao tác trở lại vùng trận trước khi điều khiển tank.
 
 Khi túi đầy, vào **Túi đồ → Vật phẩm hoặc Nguyên liệu**, chọn món không cần rồi bấm **Bán**. Chọn số lượng hoặc **Chọn cả chồng**, bấm **Xem trước tại máy chủ**, kiểm tra rồi **Xác nhận bán**. Bấm **Hủy** để giữ nguyên đồ. Muốn giải phóng một ô phải bán hết chồng đồ trong ô đó; bán bớt số lượng chưa làm trống ô. Mỗi đơn vị bán được 1 Xu vàng. Đồ khóa, đang dùng hoặc có thời hạn chưa hỗ trợ bán.

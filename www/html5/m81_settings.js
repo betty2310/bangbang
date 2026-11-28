@@ -223,9 +223,8 @@ export class M81Settings {
     }
   }
   toggleFullscreen(){
-    if(!this.mutable||this.changed||this.snapshot?.play?.phase!=='scene'||typeof this.onFullscreen!=='function')return;
-    // Keep the click's transient activation. Closing before the fullscreen
-    // request also prevents a body-level modal being left outside its subtree.
+    if(!this.mutable||this.changed||typeof this.onFullscreen!=='function')return;
+    // Close first, then request fullscreen inside the click's transient activation.
     const action=this.onFullscreen;this.onClose();return action();
   }
   editKey(action,key){if(!this.mutable)return;try{this.draft.options.keyBoardSet=bindSettingsKey(this.draft.options.keyBoardSet,action,key);this.notice='';}catch(error){this.notice=error.message;}this.render();}
@@ -427,7 +426,7 @@ export class M81Settings {
       body.append(field('Giới hạn FPS trong trận',frameLimit),field('Hiện FPS và thông số trong trận',perfOverlay),
         note('FPS không vượt quá tần số quét của màn hình. Hai lựa chọn này áp dụng ngay.'));
       body.append(this.button('Lưu đồ họa và tải lại',()=>{saveRendererPreference(renderer.value);globalThis.location.reload();},{disabled:this.pending||!!this.changed,testId:'m8-renderer-save'}));
-      if(this.snapshot?.play?.phase==='scene'&&typeof this.onFullscreen==='function')body.append(this.button(document.fullscreenElement?'Thoát toàn màn hình':'Toàn màn hình',()=>this.toggleFullscreen(),{
+      if(typeof this.onFullscreen==='function')body.append(this.button(document.fullscreenElement?'Thoát toàn màn hình':'Toàn màn hình',()=>this.toggleFullscreen(),{
         disabled:!this.mutable||!!this.changed,testId:'m85-settings-fullscreen',title:this.changed?'Bấm OK để lưu thay đổi trước khi chuyển toàn màn hình.':''}));
     }else if(this.tab==='audio')this.renderAudio(body);
     const footer=element('footer',null,'m81-settings-footer');
