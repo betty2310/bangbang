@@ -96,7 +96,8 @@ pub(crate) fn score_packets(arena: &Arena) -> R<Vec<Out>> {
 
 /// `death(arena, victim, now)` for a tank.
 pub(crate) fn death(arena: &mut Arena, victim: usize, now: Ms) -> R<Vec<Out>> {
-    if arena.pk.finished {
+    // A summon or a map object scores nothing.
+    if arena.pk.finished || arena.actors[victim].is_npc() {
         return Ok(Vec::new());
     }
     let (victim_id, victim_camp, victim_generation, credit) = {

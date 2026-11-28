@@ -208,6 +208,8 @@ pub struct Info {
     pub map_object: bool,
     /// `info['map_turret']`: a map object that shoots.
     pub map_turret: bool,
+    /// `info['owner']`: the tank that made this summon.
+    pub owner: Option<Id>,
     pub military: Vec<Attribute>,
     pub crystals: Vec<Attribute>,
     /// The level of a bot. A player and a map object have `Normal`.
@@ -925,6 +927,14 @@ impl Arena {
     pub(crate) fn add_actor(&mut self, actor: Actor) {
         self.index.insert(actor.id, self.actors.len());
         self.actors.push(actor);
+    }
+
+    /// `arena.actors.pop(ident)`: the positions of the actors after it move.
+    pub(crate) fn remove_actor(&mut self, id: Id) {
+        if let Some(position) = self.find(id) {
+            self.actors.remove(position);
+            self.index = self.actors.iter().enumerate().map(|(position, actor)| (actor.id, position)).collect();
+        }
     }
 
     /// The position of the actor in `self.actors` (`arena.actors.get(ident)`).

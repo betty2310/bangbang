@@ -90,6 +90,7 @@ pub(crate) fn install(arena: &mut Arena, now: Ms) -> R<()> {
             npc_template: Some(npc.template),
             map_object: true,
             map_turret: false,
+            owner: None,
             military: Vec::new(),
             crystals: Vec::new(),
             difficulty: Default::default(),

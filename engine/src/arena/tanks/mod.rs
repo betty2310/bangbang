@@ -307,11 +307,18 @@ pub struct TankRules {
     /// The packets of the kit of an actor in `resume_packets` at a stage of the loop:
     /// `(arena, actor, viewer, now, stage)`.
     pub resume_actor: fn(&Arena, usize, usize, Ms, Resume) -> Packets,
+    /// `refers(args)` of `HuluTurret._respawn` for an event of the kit: true when the
+    /// data of the event names the actor `id` (`(arena, owner, event, id)`). The default
+    /// looks for the number in the fields of the event; a kit whose Python event data
+    /// holds more (a shared dictionary) gives its own function.
+    pub refers: fn(&Arena, usize, &dyn TankState, Id) -> bool,
 }
 
 /// A stage of `resume_packets` at which a kit can add packets for its actor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Resume {
+    /// The loop before all others: the snapshot 1556 of a living summon.
+    Snapshot,
     /// After the cooldowns, before the buffs of the actor.
     BeforeBuffs,
     /// After the buffs of the actor, before its speed.
@@ -457,6 +464,16 @@ fn resume_cooldown(arena: &Arena, i: usize, slot: u8, _: bool) -> Packets {
 fn no_resume_actor(_: &Arena, _: usize, _: usize, _: Ms, _: Resume) -> Packets {
     Ok(Vec::new())
 }
+/// The default `refers`: a field of the event (in its `Debug` text) is the number `id`.
+pub(crate) fn fields_refer(_: &Arena, _: usize, event: &dyn TankState, id: Id) -> bool {
+    let text = format!("{event:?}");
+    let number = id.to_string();
+    text.match_indices(&number).any(|(at, _)| {
+        let before = text[..at].chars().next_back();
+        let after = text[at + number.len()..].chars().next();
+        !before.is_some_and(|c| c.is_ascii_digit()) && !after.is_some_and(|c| c.is_ascii_digit())
+    })
+}
 
 impl Debug for TankRules {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -526,6 +543,7 @@ pub(crate) const DEFAULT: TankRules = TankRules {
     charge_slots: &[],
     resume_cooldown,
     resume_actor: no_resume_actor,
+    refers: fields_refer,
 };
 
 /// The kits of the engine.

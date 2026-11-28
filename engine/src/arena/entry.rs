@@ -208,6 +208,12 @@ pub(crate) fn resume_packets(arena: &Arena, viewer: usize, now: Ms) -> R<Vec<Out
     for item in arena.pk.drops.values() {
         packets.push(map_objects::item_packet(arena, item)?);
     }
+    // The summons must exist before buffs, HP, motion or projectiles name them.
+    for (position, actor) in arena.actors.iter().enumerate() {
+        if actor.is_npc() && !actor.info.map_object && actor.alive() {
+            packets.extend((actor.rules.resume_actor)(arena, position, viewer, now, Resume::Snapshot)?);
+        }
+    }
     for (position, actor) in arena.actors.iter().enumerate() {
         if actor.is_npc() && !actor.alive() {
             continue;
