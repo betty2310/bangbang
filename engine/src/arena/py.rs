@@ -2,14 +2,17 @@
 //! `BattleArena`.
 
 use pyo3::create_exception;
-use pyo3::exceptions::{PyException, PyKeyError, PyRuntimeError};
+use pyo3::exceptions::{PyException, PyKeyError, PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict};
 
 use crate::geometry::{Point, Rect};
 use crate::tables::py::PyTables;
 
-use super::{entry, gundam, pk_rules, Arena, ArenaError, ArenaSpec, Attribute, Id, Ms, NpcSpec, Out, PlayerSpec};
+use super::bots::Difficulty;
+use super::{
+    entry, gundam, pk_rules, Arena, ArenaError, ArenaSpec, Attribute, BotSpec, Id, Ms, NpcSpec, Out, PlayerSpec,
+};
 
 create_exception!(
     bb_engine,
@@ -42,6 +45,8 @@ type PlayerTuple = (
     Vec<AttributeTuple>,
     Vec<AttributeTuple>,
 );
+/// `(object_id, camp, acct_id, name, tank_id, tank_level, tank_strength)`.
+type BotTuple = (Id, u8, u32, String, i64, i64, i64);
 /// `(instance, template, x, y, camp, hp)`.
 type NpcTuple = (u32, i64, f64, f64, u8, i64);
 /// `(message, body, viewers, exclude)`.
@@ -95,7 +100,8 @@ impl PyArena {
 impl PyArena {
     #[new]
     #[pyo3(signature = (tables, *, scene_id, map_id, width, height, bounds, walls, movement_walls, npcs, spawns,
-                        respawns, air_drops, players, seed_hex, now, uid, ranked))]
+                        respawns, air_drops, players, seed_hex, now, uid, ranked, bots=Vec::new(),
+                        bot_difficulty=(String::from("normal"), String::from("normal"))))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         tables: PyRef<'_, PyTables>,
@@ -115,7 +121,13 @@ impl PyArena {
         now: Ms,
         uid: String,
         ranked: bool,
+        bots: Vec<BotTuple>,
+        bot_difficulty: (String, String),
     ) -> PyResult<Self> {
+        let level = |name: &str| {
+            Difficulty::from_name(name).ok_or_else(|| PyValueError::new_err(format!("bot difficulty {name:?}")))
+        };
+        let bot_difficulty = [level(&bot_difficulty.0)?, level(&bot_difficulty.1)?];
         let mut specs = Vec::with_capacity(players.len());
         for (object_id, camp, acct_id, name, tank_id, tank_level, tank_strength, in_room, military, crystals) in players
         {
@@ -155,6 +167,21 @@ impl PyArena {
             respawns: [respawns.0, respawns.1],
             air_drops,
             players: specs,
+            bots: bots
+                .into_iter()
+                .map(
+                    |(object_id, camp, acct_id, name, tank_id, tank_level, tank_strength)| BotSpec {
+                        object_id,
+                        camp,
+                        acct_id,
+                        name,
+                        tank_id,
+                        tank_level,
+                        tank_strength,
+                    },
+                )
+                .collect(),
+            bot_difficulty,
             seed_hex: seed_hex.to_string(),
             now,
             uid,
@@ -305,6 +332,23 @@ impl PyArena {
             actor.alive(),
             actor.info.in_room,
         ))
+    }
+
+    /// The memory of a bot as text, to compare it with `arena.bot_brains` of the
+    /// Python engine when a replay is different.
+    fn brain_text(&self, id: Id) -> Option<String> {
+        self.inner.bot_brains.get(&id).map(|brain| format!("{brain:?}"))
+    }
+
+    /// `(id, spawn_index)` of each tank: the number of its start point in its camp.
+    fn spawn_indices(&self) -> Vec<(Id, usize)> {
+        let tanks = self.inner.actors.iter().filter(|actor| !actor.is_npc());
+        tanks.map(|actor| (actor.id, actor.info.spawn_index)).collect()
+    }
+
+    /// `math.ceil(actor.hp)`: the value that the Python engine keeps in `info['hp']`.
+    fn hp(&self, id: Id) -> PyResult<i64> {
+        super::ceil_decimal(&self.inner.actors[self.position(id)?].hp).map_err(error)
     }
 
     fn position_at(&self, id: Id, now: Ms) -> PyResult<Point> {

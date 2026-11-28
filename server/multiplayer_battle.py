@@ -104,7 +104,7 @@ def prepare_navigation(config,human_states,bots):
 
 
 def install_navigation(arena,seed):
-    # Navigation is for the bots; a Rust arena has no bots.
+    # A Rust arena has its own navigation for its bots.
     if seed is None or getattr(arena,'engine',None)=='rust':return
     from bot_ai import Navigation
     signature=(tuple(arena.geometry.walls),tuple(arena.geometry.movement_walls),tuple(arena.geometry._walk_objects.items()))

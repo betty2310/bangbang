@@ -153,6 +153,39 @@ def _player(object_id, camp, state):
             _attributes(state.get('crystal_build') or []))
 
 
+def _bots(state, room, battle):
+    """The bots of the room, and the level of the bots of each camp.
+
+    The Rust engine has the bots with the policy legacy (bot_ai.py) that have no build.
+    """
+    from bot_setup import room_bots
+    bots = room_bots(state)
+    if not bots:
+        return [], ('normal', 'normal')
+    if room.get('tank_test'):
+        raise Unsupported('a tank test room')
+    camp = room.get('camp', 1)
+    # bot_policy.policy_for: the policy of the camp, or else the policy of the room.
+    policies = battle.get('bot_ai_camps')
+    if policies is not None and not isinstance(policies, dict):
+        raise Unsupported('a camp-policy map that is not valid')
+    items = []
+    for bot in bots:
+        side = bot.get('camp', camp if bot['side'] == 'allies' else 3 - camp)
+        policy = (policies or {}).get(side, (policies or {}).get(str(side)))
+        if policy is None:
+            policy = battle.get('bot_ai', 'legacy')
+        if policy != 'legacy':
+            raise Unsupported(f'bots with the policy {policy}')
+        if bot.get('bot_loadout_version') or any(bot.get(key) for key in ('guild', 'crystals', 'military')):
+            raise Unsupported('a bot with a build')
+        items.append((int(bot['object_id']), int(side), int(bot['acct_id']), bot['name'], int(bot['tank_id']),
+                      int(bot['tank_level']), int(bot.get('tank_strength', 0))))
+    # bot_difficulty.level_for: JSON gives the camps as text.
+    levels = battle.get('bot_difficulty_camps') or {}
+    return items, tuple(levels.get(str(side), levels.get(side, 'normal')) for side in (1, 2))
+
+
 class _Info(dict):
     """actor.info: the worker sets in_room when a player leaves."""
 
@@ -174,7 +207,9 @@ class _Actor:
         self._rust, self.id, self.camp = rust, ident, camp
         values = dict(acct_id=acct_id, name=name, tank_id=tank_id, tank_level=tank_level, human=human,
                       in_room=rust.actor_state(ident)[4])
-        if npc_template is None:
+        if npc_template is None and not human:
+            values.update(tank_ext=tank_ext, object_id=ident)
+        elif npc_template is None:
             values.update(tank_ext=tank_ext, human_profile_id=acct_id, object_id=ident)
         else:
             values.update(npc_template=npc_template, map_object=map_object)
@@ -254,8 +289,7 @@ class RustArena:
         members = state.get('multiplayer_players') or []
         if not members:
             raise Unsupported('a room that is not shared')
-        if any(bot.get('in_room', True) for bot in state.get('bots') or []):
-            raise Unsupported('a room with bots')
+        bots, bot_difficulty = _bots(state, room, battle)
         definition = _definition(str(database_path()), map_id)
         if definition.get('robos') or definition.get('pve_barriers'):
             raise Unsupported(f'map {map_id} has robots or barriers')
@@ -284,8 +318,19 @@ class RustArena:
             spawns=points('spawns'), respawns=points('respawns'),
             air_drops=[tuple(point) for point in definition.get('air_drops', ())],
             players=players, seed_hex=seed, now=clock(),
-            uid=battle.get('match_uuid') or f'local-pk-{self.scene_id}', ranked=bool(room.get('ranked')))
+            uid=battle.get('match_uuid') or f'local-pk-{self.scene_id}', ranked=bool(room.get('ranked')),
+            bots=bots, bot_difficulty=bot_difficulty)
         self.pk = _Pk(self._rust)
+        # The Python engine keeps these values in the dictionary of each bot, which is a
+        # part of the saved state of the room.
+        from bot_setup import room_bots
+        self._bots = {bot['object_id']: bot for bot in room_bots(state)}
+        for ident, bot in self._bots.items():
+            tank_ext[ident] = bot.get('tank_ext', 0)
+            bot['hp'] = bot['max_hp'] = self._rust.hp(ident)
+        for ident, index in self._rust.spawn_indices():
+            if ident in self._bots:
+                self._bots[ident]['spawn_index'] = index
         self.actors = {ident: _Actor(self._rust, ident, tank_ext.get(ident, 0)) for ident in self._rust.actor_ids()}
         self.player = self.actors[1]
 
@@ -323,6 +368,8 @@ class RustArena:
 
     def dump(self):
         """battle_persistence.dump_arena(arena): a short text for the checkpoint column."""
+        for ident, bot in self._bots.items():
+            bot['hp'] = self._rust.hp(ident)  # As actor.info['hp'] of the Python engine.
         return self._rust.dump()
 
     def rebase(self, delta):

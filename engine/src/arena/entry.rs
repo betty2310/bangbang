@@ -2,7 +2,8 @@
 //! (`server/battle_entry.py`) and after it (`resume_packets` of
 //! `server/battle_persistence.py`).
 
-use crate::geometry::dist;
+use crate::decimal::Rounding;
+use crate::geometry::{dist, Point};
 use crate::protocol::{self, Scene, Writer};
 
 use super::actor::{attribute_packet, pack_i16, scene};
@@ -25,15 +26,36 @@ const SKILL_FIELDS: [(&str, u8); 5] = [
 /// `actor_info(actor, now)`: the `TankInfo` record of a tank.
 pub(crate) fn actor_info(arena: &Arena, i: usize, now: Ms) -> R<Vec<u8>> {
     let actor = &arena.actors[i];
+    tank_info(
+        arena,
+        i,
+        arena.position_at(i, now),
+        ceil_decimal(&actor.hp)?,
+        ceil_decimal(&actor.max_hp)?,
+        arena.shield_amount(i, now)?,
+    )
+}
+
+/// The `TankInfo` record of a bot that starts again: `_tank_info(..., actor.spawn,
+/// int(actor.hp), mp)`, with the HP also as the maximum and with no shield.
+pub(crate) fn respawn_info(arena: &Arena, i: usize) -> R<Vec<u8>> {
+    let actor = &arena.actors[i];
+    let hp = actor.hp.to_integral_value(Rounding::Down).to_i64()?;
+    tank_info(arena, i, actor.spawn, hp, hp, 0)
+}
+
+/// `_tank_info(...)`.
+fn tank_info(arena: &Arena, i: usize, position: Point, hp: i64, max_hp: i64, shield: i64) -> R<Vec<u8>> {
+    let actor = &arena.actors[i];
     let mp = actor.stats.int_or("iMp", 0)? as i32;
     let level = actor.info.tank_level;
     let mut writer = Writer::new();
     writer
         .u32(actor.id)
         .u32(actor.info.acct_id)
-        .position(arena.position_at(i, now))?
-        .i32(ceil_decimal(&actor.hp)? as i32)
-        .i32(ceil_decimal(&actor.max_hp)? as i32)
+        .position(position)?
+        .i32(hp as i32)
+        .i32(max_hp as i32)
         .u8(0)
         .u8(actor.camp)
         .pstr(&actor.info.name)?;
@@ -55,7 +77,7 @@ pub(crate) fn actor_info(arena: &Arena, i: usize, now: Ms) -> R<Vec<u8>> {
         .u8(level as u8)
         .i32(mp)
         .i32(mp)
-        .i32(arena.shield_amount(i, now)? as i32);
+        .i32(shield as i32);
     Ok(writer.finish())
 }
 

@@ -58,6 +58,7 @@ pub(crate) fn install(arena: &mut Arena, now: Ms) -> R<()> {
             map_object: true,
             military: Vec::new(),
             crystals: Vec::new(),
+            difficulty: Default::default(),
         };
         let mut stats = arena.tables.tank_stats(GUNDAM, 1, 0)?;
         stats.set("iHp", &npc.hp.to_string());
@@ -241,6 +242,13 @@ fn rebuild_geometry(arena: &mut Arena) {
         .filter_map(|actor| actor.map_object().map(|object| object.map_rect))
         .collect();
     arena.map.remove_objects(&removed);
+    // The routes and the other results that the bots keep are for the old walls.
+    arena.nav.clear_caches();
+    arena.bot_caches.clear();
+    for brain in arena.bot_brains.values_mut() {
+        brain.repath_at = 0;
+        brain.path.clear();
+    }
 }
 
 /// `drop_item(arena, pos)`: an obstacle that is destroyed can drop an item.
@@ -291,7 +299,7 @@ pub(crate) fn apply_bonuses(arena: &mut Arena, i: usize, now: Ms) -> R<Vec<Out>>
 }
 
 /// `repair_contact(arena, box, pos, now)`: the tank is at the box, with no wall between.
-fn repair_contact(arena: &Arena, object: usize, pos: Point) -> bool {
+pub(crate) fn repair_contact(arena: &Arena, object: usize, pos: Point) -> bool {
     let actor = &arena.actors[object];
     let Some(rect) = actor.map_object().map(|state| state.map_rect) else {
         return false;

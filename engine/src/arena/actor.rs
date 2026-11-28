@@ -7,19 +7,20 @@
 use std::collections::HashMap;
 
 use crate::combat_math::{self, DamageInput, School};
-use crate::decimal::Decimal;
+use crate::decimal::{Decimal, Rounding};
 use crate::geometry::{circle_contact, dist, map_object_contact, point_at, Point, TANK_CONTACT_RADIUS};
 use crate::protocol::{self, Scene, Writer};
 
+use super::bots::Difficulty;
 use super::dict::Dict;
 use super::{
     ceil_decimal, dec, entry, gundam, map_objects, pk_rules, round_decimal, round_float, round_point, sum_floats,
-    unsupported, Actor, ActorEvent, Arena, AttackKey, Attribute, Flight, Id, Info, Kit, LastAttack, Motion, Ms, Out,
-    PlayerSpec, CTX, FOREVER, R,
+    unsupported, Actor, ActorEvent, Arena, AttackKey, Attribute, BotSpec, Flight, Id, Info, Kit, LastAttack, Motion,
+    Ms, Out, PlayerSpec, CTX, FOREVER, R,
 };
 
 /// `DIRECTIONS` of `battle_runtime.py`: the direction codes of message 501.
-const DIRECTIONS: [(f64, f64); 9] = [
+pub(crate) const DIRECTIONS: [(f64, f64); 9] = [
     (-1.0, -1.0),
     (0.0, -1.0),
     (1.0, -1.0),
@@ -159,9 +160,48 @@ impl Arena {
             map_object: false,
             military: player.military.clone(),
             crystals: player.crystals.clone(),
+            difficulty: Difficulty::Normal,
         };
         let kit = Kit::Gundam(Default::default());
         self.new_actor(player.object_id, info, player.camp, spawn, stats, kit, now)
+    }
+
+    /// `TankActions.__init__` for a bot that has no build (`bot_loadouts.eligible` is
+    /// false), with `bot_difficulty.apply_stats`.
+    pub(crate) fn new_bot(
+        &self,
+        bot: &BotSpec,
+        difficulty: Difficulty,
+        spawn: Point,
+        spawn_index: usize,
+        now: Ms,
+    ) -> R<Actor> {
+        let mut stats = self.tables.tank_stats(bot.tank_id, bot.tank_level, bot.tank_strength)?;
+        for (field, factor) in difficulty.stat_factors() {
+            if stats.get(field).is_some() {
+                // `str(int(D(stats[field]) * factor))`.
+                let scaled = stats.decimal(field)?.mul(&dec(factor), &CTX)?;
+                let whole = scaled.to_integral_value(Rounding::Down).to_i64()?;
+                stats.set(field, &whole.to_string());
+            }
+        }
+        let info = Info {
+            acct_id: bot.acct_id,
+            name: bot.name.clone(),
+            tank_id: bot.tank_id,
+            tank_level: bot.tank_level,
+            tank_strength: bot.tank_strength,
+            human: false,
+            in_room: true,
+            spawn_index,
+            npc_template: None,
+            map_object: false,
+            military: Vec::new(),
+            crystals: Vec::new(),
+            difficulty,
+        };
+        let kit = Kit::Gundam(Default::default());
+        self.new_actor(bot.object_id, info, bot.camp, spawn, stats, kit, now)
     }
 
     /// The part of `TankActions.__init__` after the stats.
@@ -425,7 +465,7 @@ impl Arena {
     }
 
     /// `actor.skill_sealed(slot, now)`.
-    fn skill_sealed(&self, i: usize, now: Ms) -> R<bool> {
+    pub(crate) fn skill_sealed(&self, i: usize, now: Ms) -> R<bool> {
         let types = self.buff_types(i, now)?;
         if types.contains(&66) || types.contains(&35) {
             return unsupported("a buff that seals skills");
@@ -819,7 +859,7 @@ impl Arena {
         Ok((packets, lost))
     }
 
-    /// `actor._respawn(now, generation)` for a human player.
+    /// `actor._respawn(now, generation)`.
     fn respawn(&mut self, i: usize, now: Ms, generation: u32) -> R<Vec<Out>> {
         let actor = &self.actors[i];
         if generation != actor.generation || actor.alive() || !actor.info.in_room {
@@ -839,6 +879,12 @@ impl Arena {
         actor.last_speed = last_speed;
         let id = actor.id;
         let bonuses = map_objects::apply_bonuses(self, i, now)?;
+        if !self.actors[i].human() {
+            // All players get the new tank of a bot. A bot has no packets of its own.
+            let mut packets = vec![Out::new(1552, entry::respawn_info(self, i)?)];
+            packets.extend(bonuses);
+            return Ok(packets);
+        }
         // The snapshot reads the clock of the match, not the time of the event.
         let clock = self.clock;
         let mut packets: Vec<Out> = entry::self_snapshot_packets(self, i, clock)?

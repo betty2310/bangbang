@@ -5,12 +5,14 @@
 //! time in each call. Each function follows the Python function of the same name, and
 //! keeps the order of its operations, because the packets must be equal byte for byte.
 //!
-//! The arena has the rules of these rooms only: the maps of `SUPPORTED_MAPS`, human
-//! players with the tanks of `SUPPORTED_TANKS`, and no bots. `Arena::new` gives
+//! The arena has the rules of these rooms only: the maps of `SUPPORTED_MAPS`, and
+//! players and bots with the tanks of `SUPPORTED_TANKS`. The bots have the policy
+//! `legacy` (`bots.rs`). `Arena::new` gives
 //! `ArenaError::Unsupported` for all other rooms, and the server then uses the Python
 //! engine for that room.
 
 mod actor;
+pub mod bots;
 mod dict;
 mod entry;
 mod gundam;
@@ -26,6 +28,7 @@ use crate::combat_math::{MathError, School, Shield};
 use crate::decimal::{Context, Decimal, DecimalError, Rounding};
 use crate::events::EventQueue;
 use crate::geometry::{py_round, BattleMap, MapDefinition, Point, Rect};
+use crate::navigation::Navigation;
 use crate::protocol::{Packet, ProtocolError};
 use crate::rng::{Rng, RngError};
 use crate::tables::{Row, TableError, Tables};
@@ -201,6 +204,8 @@ pub struct Info {
     pub map_object: bool,
     pub military: Vec<Attribute>,
     pub crystals: Vec<Attribute>,
+    /// The level of a bot. A player and a map object have `Normal`.
+    pub difficulty: bots::Difficulty,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -474,6 +479,19 @@ pub struct PlayerSpec {
     pub crystals: Vec<Attribute>,
 }
 
+/// A bot of the room (an item of `room_bots(state)`). A bot has no crystals, no
+/// military rank and no guild build in this engine.
+#[derive(Clone, Debug)]
+pub struct BotSpec {
+    pub object_id: Id,
+    pub camp: u8,
+    pub acct_id: u32,
+    pub name: String,
+    pub tank_id: i64,
+    pub tank_level: i64,
+    pub tank_strength: i64,
+}
+
 #[derive(Clone, Debug)]
 pub struct NpcSpec {
     pub instance: u32,
@@ -502,6 +520,10 @@ pub struct ArenaSpec {
     /// The players in the order of `multiplayer_players`. The owner of the room has
     /// the object ID 1.
     pub players: Vec<PlayerSpec>,
+    /// The bots in the order of `room_bots(state)`. All bots have the policy `legacy`.
+    pub bots: Vec<BotSpec>,
+    /// The level of the bots of camp 1 and of camp 2 (`bot_difficulty_camps`).
+    pub bot_difficulty: [bots::Difficulty; 2],
     /// The seed of the random generator, as hexadecimal text.
     pub seed_hex: String,
     /// The clock of the match at the start.
@@ -539,6 +561,11 @@ pub struct Arena {
     /// `(account, old rating, new rating, section)` for the result packet. The server
     /// calculates the ratings after the match ends.
     pub(crate) rank_result: Vec<(u32, i64, i64, i64)>,
+    /// `arena.bot_brains`: the memory of each bot, in the order in which the bots got it.
+    pub(crate) bot_brains: Dict<Id, bots::Brain>,
+    /// `arena.navigation`: the caches of the walk grid, for the routes of the bots.
+    pub(crate) nav: Navigation,
+    pub(crate) bot_caches: bots::Caches,
 }
 
 const BUFF_TABLE: &str = "BuffTemplate_table.xml";
@@ -646,6 +673,9 @@ impl Arena {
             uid: spec.uid.clone(),
             ranked: spec.ranked,
             rank_result: Vec::new(),
+            bot_brains: Dict::new(),
+            nav: Navigation::new(),
+            bot_caches: bots::Caches::default(),
         };
         // The owner has the first start point of its camp.
         let mut indices = [0usize; 2];
@@ -663,6 +693,25 @@ impl Arena {
             };
             let spawn = arena.spawn(player.camp, spawn_index, false);
             let actor = arena.new_tank(player, spawn, spawn_index, now)?;
+            arena.add_actor(actor);
+        }
+        // The bots get the next start points of their camps, after the players.
+        for bot in &spec.bots {
+            if !SUPPORTED_TANKS.contains(&bot.tank_id) {
+                return unsupported(format!("tank {}", bot.tank_id));
+            }
+            if !(1..=2).contains(&bot.camp) {
+                return unsupported("a bot without a camp");
+            }
+            // `bot_difficulty._roster_bot`: the bots of a room have the objects 2 to 10.
+            if !(2..=10).contains(&bot.object_id) || arena.index.contains_key(&bot.object_id) {
+                return unsupported("a bot with the object ID of another tank");
+            }
+            let side = usize::from(bot.camp) - 1;
+            let spawn_index = indices[side];
+            indices[side] += 1;
+            let spawn = arena.spawn(bot.camp, spawn_index, false);
+            let actor = arena.new_bot(bot, spec.bot_difficulty[side], spawn, spawn_index, now)?;
             arena.add_actor(actor);
         }
         // `self.bot=next(a for a in self.actors.values() if a.camp!=camp)`.
@@ -795,12 +844,13 @@ impl Arena {
         }
     }
 
-    /// `arena._pk_tick(now)`: the bots think. This engine has no bots yet.
+    /// `arena._pk_tick(now)`: the bots think.
     fn pk_tick(&mut self, now: Ms) -> R<Vec<Out>> {
+        let packets = bots::tick(self, now)?;
         if !self.pk.finished {
             self.queue(now + 50, Callback::PkTick);
         }
-        Ok(Vec::new())
+        Ok(packets)
     }
 
     /// `arena._map_tick(now)`.
@@ -884,6 +934,13 @@ impl Arena {
         }
         for (_, end) in self.active_buffs.values_mut() {
             shift(end);
+        }
+        for brain in self.bot_brains.values_mut() {
+            brain.rebase(shift);
+            // The Python engine makes the arena again from a checkpoint, and that ends
+            // with `rebuild_geometry`: each bot plans its route again.
+            brain.repath_at = 0;
+            brain.path.clear();
         }
         let pk = &mut self.pk;
         shift(&mut pk.begin);
