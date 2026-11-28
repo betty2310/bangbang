@@ -526,7 +526,7 @@ pub(super) fn evade(arena: &Arena, i: usize, brain: &mut Brain, now: Ms) {
                 py_round(pos.0 - sign * vy / speed * 96.0),
                 py_round(pos.1 + sign * vx / speed * 96.0),
             );
-            if arena.map.walk_end(pos, dest, &[]) == dest {
+            if arena.map.walk_end(pos, dest, &arena.water_rects(now)) == dest {
                 brain.goal = Some(dest);
                 brain.repath_at = 0;
                 return;
@@ -597,11 +597,12 @@ pub(super) fn walk(arena: &mut Arena, i: usize, brain: &mut Brain, goal: Point, 
         note_blockage(arena, i, brain, goal, goal, now);
         return Ok(Vec::new());
     }
+    let water = arena.water_rects(now);
     let forward_step = |arena: &Arena, waypoint: Point| -> R<Option<(f64, usize, Point)>> {
         let limit = dist(pos, waypoint);
         for step in steps_toward(pos, waypoint) {
             if step.0 < limit
-                && arena.map.walk_end(pos, step.2, &[]) == step.2
+                && arena.map.walk_end(pos, step.2, &water) == step.2
                 && !arena.walk_blocked(i, pos, step.2, now)?
             {
                 return Ok(Some(step));
@@ -623,7 +624,7 @@ pub(super) fn walk(arena: &mut Arena, i: usize, brain: &mut Brain, goal: Point, 
         if let Some(node) = arena.nav.nearest(&arena.map, pos) {
             if node != pos
                 && dist(pos, node) <= 12.0
-                && arena.map.walk_end(pos, node, &[]) == node
+                && arena.map.walk_end(pos, node, &water) == node
                 && !arena.walk_blocked(i, pos, node, now)?
             {
                 let actor = &mut arena.actors[i];
@@ -961,6 +962,7 @@ fn note_blockage(arena: &mut Arena, i: usize, brain: &mut Brain, waypoint: Point
     if observed.is_empty() {
         return;
     }
+    let water = arena.water_rects(now);
     let limit = dist(pos, waypoint);
     for (distance, _, dest) in steps_toward(pos, waypoint) {
         if distance >= limit {
@@ -976,7 +978,7 @@ fn note_blockage(arena: &mut Arena, i: usize, brain: &mut Brain, waypoint: Point
         }
         // The step must be open without these obstacles. If not, a wall stops the step.
         let rectangles: Vec<Rect> = blocked.iter().map(|(_, rect)| *rect).collect();
-        if without(arena, &rectangles).walk_end(pos, dest, &[]) != dest {
+        if without(arena, &rectangles).walk_end(pos, dest, &water) != dest {
             continue;
         }
         let visible = blocked.iter().filter(|(index, rect)| {
