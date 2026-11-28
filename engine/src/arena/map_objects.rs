@@ -453,6 +453,9 @@ pub(crate) fn enhance_shot(arena: &mut Arena, i: usize, flight: &Flight, now: Ms
     if flight.template != base.int("nBullet")? {
         return Ok(Vec::new());
     }
+    if flight.template == 386_100 {
+        return Ok(Vec::new()); // Tsubasa's native bouncing attack.
+    }
     // Buffs that replace or scatter the basic attack keep their own rules.
     let id = actor.id;
     for (template, _) in actor.buff_started.iter() {
