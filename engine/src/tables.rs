@@ -259,8 +259,9 @@ pub mod py {
     }
 
     #[pyclass(name = "Tables", module = "bb_engine")]
-    struct PyTables {
-        inner: super::Tables,
+    pub struct PyTables {
+        /// An arena keeps a reference to the tables that it started with.
+        pub(crate) inner: std::sync::Arc<super::Tables>,
     }
 
     #[pymethods]
@@ -268,13 +269,19 @@ pub mod py {
         #[new]
         fn new() -> Self {
             PyTables {
-                inner: super::Tables::new(),
+                inner: std::sync::Arc::new(super::Tables::new()),
             }
         }
 
         /// `rows` is `[list(row.items()) for row in rows]`.
-        fn load(&mut self, filename: &str, rows: Vec<Fields>) {
-            self.inner.load(filename, rows);
+        fn load(&mut self, filename: &str, rows: Vec<Fields>) -> PyResult<()> {
+            let Some(tables) = std::sync::Arc::get_mut(&mut self.inner) else {
+                return Err(PyValueError::new_err(
+                    "An arena uses these tables; load all tables first",
+                ));
+            };
+            tables.load(filename, rows);
+            Ok(())
         }
 
         /// The row as a list of `(field, value)`, for `table_row(filename, **keys)`.

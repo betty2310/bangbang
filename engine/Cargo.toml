@@ -12,7 +12,7 @@ crate-type = ["cdylib", "rlib"]
 
 [features]
 # One feature per part, so that a part builds and is checked alone.
-default = ["python", "rng", "events", "decimal", "combat_math", "geometry", "protocol", "tables"]
+default = ["python", "arena", "rng", "events", "decimal", "combat_math", "geometry", "protocol", "tables"]
 python = ["dep:pyo3"]
 rng = []
 events = []
@@ -21,6 +21,7 @@ combat_math = ["decimal"]
 geometry = []
 protocol = []
 tables = []
+arena = ["rng", "events", "combat_math", "geometry", "protocol", "tables"]
 
 [dependencies]
 pyo3 = { version = "0.30.1", optional = true, features = ["abi3-py310", "extension-module"] }

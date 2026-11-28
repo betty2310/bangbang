@@ -6,6 +6,8 @@
 //!
 //! The `python` feature adds the bindings that the checks and the server use.
 
+#[cfg(feature = "arena")]
+pub mod arena;
 #[cfg(feature = "combat_math")]
 pub mod combat_math;
 #[cfg(feature = "decimal")]
@@ -28,6 +30,11 @@ mod python {
     #[pymodule]
     fn bb_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
         let mut parts: Vec<&str> = Vec::new();
+        #[cfg(feature = "arena")]
+        {
+            crate::arena::py::register(m)?;
+            parts.push("arena");
+        }
         #[cfg(feature = "combat_math")]
         {
             crate::combat_math::py::register(m)?;
