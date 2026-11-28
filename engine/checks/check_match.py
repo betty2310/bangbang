@@ -35,7 +35,7 @@ BOTS = '--policy legacy --tanks ' + ','.join(['10000019'] * 10)
 # the players have objects 1, 6, 2, 7, 3 and 8.
 IRON_MAN, QUAN_VU, CAPTAIN, MERMAID, GUNDAM = '10000001', '10000056', '10000031', '10000065', '10000019'
 GEN_PLAYERS = ','.join([IRON_MAN, QUAN_VU, GUNDAM, MERMAID, CAPTAIN, CAPTAIN, MERMAID, QUAN_VU, IRON_MAN, GUNDAM])
-GEN_PLAYERS_4 = ','.join([CAPTAIN, MERMAID, GUNDAM, GUNDAM, GUNDAM, QUAN_VU, IRON_MAN, GUNDAM, GUNDAM, GUNDAM])
+GEN_PLAYERS_4 = ','.join([QUAN_VU, QUAN_VU, GUNDAM, GUNDAM, GUNDAM, MERMAID, IRON_MAN, GUNDAM, GUNDAM, GUNDAM])
 GEN_BOTS = '--policy legacy --tanks ' + ','.join([IRON_MAN, QUAN_VU, CAPTAIN, MERMAID] * 2 + [IRON_MAN, QUAN_VU])
 GEN_BOTS_4 = '--policy legacy --tanks ' + ','.join([MERMAID, CAPTAIN, QUAN_VU, IRON_MAN] * 2 + [CAPTAIN, MERMAID])
 # (name, engine that must run the room, options of record_match.py)
@@ -62,12 +62,14 @@ CASES = (
     # Iron Man, Quan Vu, Captain and Mermaid (batch gen), with Gundams, players and bots.
     ('gen_players_map34', 'rust', f'--bots 0 --humans 6 --player-tanks --tanks {GEN_PLAYERS} --map 34 --inputs 1 '
      '--seed c22 --meet 100 --skill-targets --aim --reconnect 4000 --pause 6000'),
+    # Quan Vu hits an Iron Man in its beam (tick 3060); the pause shows a kit object.
     ('gen_players_map4_crystals', 'rust', f'--bots 0 --humans 4 --player-tanks --tanks {GEN_PLAYERS_4} --map 4 '
-     '--inputs 1 --seed c23 --meet 150 --skill-targets --aim --crystals --pause 5000'),
+     '--inputs 1 --seed d5 --meet 100 --skill-targets --aim --attack .8 --crystals --pause 3405 --seconds 80'),
     ('gen_bots_map34', 'rust', f'{GEN_BOTS} --map 34 --inputs 2 --seed c24 --difficulty hard,nightmare --meet 150 '
      '--skill-targets --aim --seconds 110'),
+    # The pause comes when a bot Iron Man turns its beam.
     ('gen_bots_map4', 'rust', f'{GEN_BOTS_4} --map 4 --inputs 2 --seed c25 --humans 2 --difficulty nightmare,normal '
-     '--skill-targets --aim --crystals --pause 4000 --seconds 110'),
+     '--skill-targets --aim --crystals --pause 3460 --seconds 110'),
     # Rooms for the Python engine: bots with another policy or another tank, a player with
     # a tank that is not a Gundam, a map with other rules.
     ('fallback_elite_bots', 'python', f'{BOTS.replace("legacy", "elite_v1")} --map 34 --seconds 30 --seed 41'),
