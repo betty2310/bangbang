@@ -60,8 +60,6 @@ body :is(.m8-shell,.m81-settings,.m8-account) select option:disabled{background:
 @keyframes m8-status-pulse{50%{opacity:.3}}
 @media (prefers-reduced-motion:reduce){.m8-status::before{animation:none!important}}
 .m8-error{position:absolute;bottom:52px;left:130px;right:130px;z-index:70;background:#742820ee;border:1px solid #f8ac8b;border-radius:6px;color:#fff2d8;padding:8px 15px;font-size:13px;text-align:center;white-space:pre-line;max-height:100px;overflow:auto}
-.m8-boot-title{position:absolute;top:200px;width:100%;text-align:center;font-size:48px!important;color:#d7f6ff;text-shadow:0 2px 5px #2375b9}
-.m8-boot-note{position:absolute;top:280px;width:100%;text-align:center}
 .m8-login h1{text-align:center;font-size:34px;color:#fff7d2;text-shadow:0 3px #03355a}
 .m8-login .m8-subtitle{text-align:center;margin:10px 0 22px;color:#b8e3ff}
 .m8-login .m8-field{display:block;margin:14px 0}.m8-login .m8-field span{display:block;margin-bottom:5px}

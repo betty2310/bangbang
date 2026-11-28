@@ -19,6 +19,7 @@ import {M81330WorldBoss} from './m81330_worldboss_ui.js';
 import {isWorldBossScene} from './m81330_protocol.js';
 import {BOT_AI_OPTIONS,BOT_DIFFICULTY_OPTIONS,createRoomInvitationBanner} from './m81337_rooms_ui.js';
 import {ConnectionNotice} from './m81352_connection_notice.js';
+import {LoginScreen,bootSplash,bootFailed} from './login_screen.js';
 
 const mapName=pkMapName;
 const busyPhases=new Set(['web','auth','gate','sync','reconnecting']);
@@ -48,9 +49,9 @@ export class M8UI {
     this.roomInvitations=createRoomInvitationBanner(this);this.stage.append(this.roomInvitations.root);
     this.viewport.append(this.stage);host.replaceChildren(this.viewport);
     this.resizeObserver=new ResizeObserver(()=>this.resize());this.resizeObserver.observe(host);this.resize();
-    this.content.append(element('h1','BANG BANG','m8-boot-title'),note('Đang tải giao diện…','m8-boot-note'));
+    this.back.hidden=true;this.content.append(bootSplash());
     this.ready=this.assets.load().then(()=>{this.loaded=true;this.buildChrome();this.navigate(this.state?.phase==='ready'?'lobby':'login');this.update(this.state);})
-      .catch(error=>{this.notice.show({kind:'error',text:error.message});this.content.append(actionButton('Tải lại',()=>location.reload()));});
+      .catch(error=>bootFailed(this.content.querySelector('.bb-boot'),error));
     this.clock=setInterval(()=>this.updateCountdown(),200);
   }
   resize() {
@@ -266,11 +267,7 @@ export class M8UI {
     if(this.underlayScreen==='pve')this.pvePageController?.update(s);
     if(this.underlayScreen==='lobby')this.updateLobby();
     if(this.underlayScreen==='room')this.updateRoom();
-    if(this.screen==='login') {
-      this.loginButton.disabled=busyPhases.has(s.phase);this.loginUser.disabled=this.loginButton.disabled;
-      this.loginPassword.disabled=this.loginButton.disabled;
-      setText(this.loginButton,this.loginButton.disabled?'Đang kết nối…':'Vào game');return;
-    }
+    if(this.screen==='login')return;
     if(this.screen==='lobby')this.updateLobby();
     if(this.screen==='hall')this.updateHall();
     if(this.screen==='room')this.updateRoom();
@@ -284,17 +281,7 @@ export class M8UI {
     if(this.exit)this.exit.disabled=busyPhases.has(this.state?.phase)||locked;
   }
   buildLogin() {
-    this.content.append(this.art('lobby.background',0,0,{width:1000,height:600}),this.art('lobby.platform',0,0));
-    const box=place(element('form',null,'m8-login m8-panel'),320,110,360,340);
-    box.append(element('h1','BANG BANG'),element('p','Đăng nhập để vào sảnh','m8-subtitle'));
-    this.loginUser=textInput('',{placeholder:'Tài khoản',maxLength:32});this.loginUser.autocomplete='username';
-    this.loginUser.required=true;this.loginUser.dataset.testid='m8-username';
-    this.loginPassword=textInput('',{placeholder:'Mật khẩu',type:'password'});this.loginPassword.autocomplete='current-password';
-    this.loginPassword.required=true;this.loginPassword.dataset.testid='m8-password';
-    this.loginButton=actionButton('Vào game',null,{className:'primary',testId:'m8-login'});this.loginButton.type='submit';
-    box.append(field('Tài khoản',this.loginUser),field('Mật khẩu',this.loginPassword),this.loginButton);
-    box.onsubmit=event=>{event.preventDefault();const username=this.loginUser.value.trim(),password=this.loginPassword.value;
-      this.loginPassword.value='';this.run(()=>this.client.login(username,password));};this.content.append(box);
+    this.controller=new LoginScreen({host:this.content,client:this.client,run:this.run,background:this.assets.get('lobby.background').url});
   }
   buildLobby() {
     this.lobbyKey='';

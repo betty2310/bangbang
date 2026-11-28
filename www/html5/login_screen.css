@@ -1,0 +1,90 @@
+/* Front door. Drawn on the 1000x600 outside stage, so sizes are stage pixels. */
+.m8-shell[data-screen=login] :is(.m8-status,.m8-error){display:none!important}
+.bb-login{position:absolute;inset:0;display:grid;grid-template-columns:540px 360px;align-items:center;justify-content:center;gap:28px;padding:0 36px;overflow:visible;
+  font-family:'Segoe UI',Tahoma,Arial,sans-serif;color:#eaf6f2}
+/* The backdrop fills the whole stage, not only the 1000x600 panel, so wide windows show no seam. */
+.m8-shell:is([data-screen=login],[data-screen=boot]) .m83-world-background{background:radial-gradient(ellipse 45% 60% at 36% 46%,#2b6f6455,transparent 70%),linear-gradient(180deg,#07222ad9,#04161cf5 80%),var(--bb-login-bg,none) center/cover,#07222a!important}
+.m8-shell:is([data-screen=login],[data-screen=boot]) .m83-world-background::after{content:'';position:absolute;left:0;right:0;bottom:0;height:26%;
+  background:linear-gradient(180deg,transparent,#e6b26726 60%,#e6b26744),repeating-linear-gradient(172deg,transparent 0 22px,#f8dc9f0d 22px 24px)}
+.bb-login-hero{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;text-align:center}
+.bb-login-glow{position:absolute;top:22px;width:380px;height:250px;border-radius:50%;background:radial-gradient(#ffc75240,transparent 68%);filter:blur(6px)}
+.bb-login-mascot{position:relative;width:340px;height:auto;filter:drop-shadow(0 14px 10px #0007);transform-origin:50% 90%;animation:bb-login-bob 3.2s ease-in-out infinite;user-select:none}
+.bb-login-title{position:relative;margin:4px 0 0!important;display:flex;gap:16px;font:900 64px/1 'Arial Black',Impact,'Segoe UI',sans-serif;letter-spacing:2px;
+  color:#ffd76e;-webkit-text-stroke:3px #1b1208;paint-order:stroke fill;text-shadow:0 5px 0 #9a5a14,0 9px 14px #000a}
+.bb-login-title span{font-size:inherit!important;letter-spacing:inherit!important;margin:0!important;color:#ffd76e!important}
+.bb-login-title span:last-child{color:#fff3d6!important}
+.bb-login-tagline{margin-top:12px!important;font-size:15px;letter-spacing:.5px;color:#cfe7df}
+.bb-login-card{position:relative;z-index:1;padding:26px 28px 22px;border-radius:18px;border:2px solid #1b1208;
+  background:linear-gradient(180deg,#fff9ec,#f6e3bd);color:#2a1e0e;box-shadow:0 6px 0 #1b1208,0 22px 40px #000a}
+.bb-login-card h2{font-size:22px!important;font-weight:800;color:#1f3e3a;margin-bottom:14px!important}
+.bb-login-field{display:block;margin-bottom:14px}
+.bb-login-label{display:block;margin-bottom:6px;font-size:13px;font-weight:700;color:#5a4527}
+.bb-login-input{position:relative;display:block}
+.bb-login .bb-login-input input{width:100%;height:44px;padding:0 14px;border:2px solid #1b1208;border-radius:10px;background:#fffdf7;color:#1b1208;
+  font:600 16px 'Segoe UI',Tahoma,Arial,sans-serif;box-shadow:inset 0 2px 0 #0000000d;transition:box-shadow .15s,border-color .15s}
+.bb-login .bb-login-input input[type=password],.bb-login .bb-login-input input[name=password]{padding-right:64px}
+.bb-login .bb-login-input input:focus-visible{outline:none;border-color:#3f7a6f;box-shadow:0 0 0 4px #3f7a6f40}
+.bb-login .bb-login-input input:disabled{opacity:.6}
+.bb-login-reveal{position:absolute;right:6px;top:6px;height:32px;padding:0 10px;border:0;border-radius:7px;background:#efe0bd;color:#3f2f17;font:700 12px 'Segoe UI',Tahoma,sans-serif;cursor:pointer}
+.bb-login-reveal:hover{background:#e6d0a0}.bb-login-reveal:focus-visible{outline:2px solid #3f7a6f}
+.bb-login-caps{display:block;margin-top:5px;font-size:12px;font-weight:700;color:#a4561b}
+.bb-login-primary{display:block;width:100%;height:50px;margin-top:6px;border:2px solid #1b1208;border-radius:12px;cursor:pointer;
+  background:linear-gradient(180deg,#ffd76e,#f4a53a);color:#1b1208;font:900 19px 'Segoe UI',Tahoma,Arial,sans-serif;letter-spacing:.5px;
+  box-shadow:0 4px 0 #1b1208;transition:transform .08s,box-shadow .08s,filter .15s}
+.bb-login-primary:hover:not(:disabled){filter:brightness(1.06)}
+.bb-login-primary:active:not(:disabled){transform:translateY(3px);box-shadow:0 1px 0 #1b1208}
+.bb-login-primary:focus-visible{outline:3px solid #3f7a6f;outline-offset:3px}
+.bb-login-primary:disabled{cursor:default;filter:saturate(.6);opacity:.85}
+.bb-login[data-busy=true] .bb-login-primary{background:repeating-linear-gradient(-45deg,#f4a53a 0 14px,#ffc75b 14px 28px);background-size:40px 40px;animation:bb-login-stripes .8s linear infinite}
+.bb-login-hint{margin-top:14px!important;font-size:12.5px;line-height:1.45;color:#6d5532;text-align:center}
+.bb-login-resume{display:flex;flex-direction:column;align-items:center;text-align:center}
+.bb-login-resume h2{margin:10px 0 2px!important}
+.bb-login-avatar{width:84px;height:84px;border-radius:20px;border:2px solid #1b1208;box-shadow:0 3px 0 #1b1208}
+.bb-login-name{font-size:20px;font-weight:800;color:#a4561b;margin-bottom:14px!important;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bb-login-links{display:flex;justify-content:center;gap:18px;margin-top:12px}
+.bb-login-link{border:0;background:none;padding:2px;color:#2f6158;font:700 13px 'Segoe UI',Tahoma,sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.bb-login-link:hover{color:#1f3e3a}.bb-login-link:focus-visible{outline:2px solid #3f7a6f}
+.bb-login-steps{display:flex;gap:6px;list-style:none;margin:16px 0 0!important;padding:0}
+.bb-login-steps li{flex:1;padding-top:8px;border-top:5px solid #e2cd9f;border-radius:3px;font-size:11.5px;font-weight:700;color:#9a8460;text-align:center;transition:border-color .3s,color .3s}
+.bb-login-steps li.done{border-color:#3f7a6f;color:#2f6158}
+.bb-login-message{margin-top:12px!important;padding:9px 12px;border-radius:9px;font-size:13px;line-height:1.4;text-align:center;font-weight:600}
+.bb-login-message[data-kind=error]{background:#f9d6c4;color:#8a2c0d;border:1px solid #d9885f}
+.bb-login-message[data-kind=info]{background:#e3efe9;color:#2f6158}
+.bb-login-message[data-kind=notice]{background:#f1e6cd;color:#5a4527}
+.bb-login-footer{position:absolute;left:0;right:0;bottom:12px;z-index:1;margin:0;text-align:center;font-size:12.5px;color:#9fbdb4}
+.bb-login-footer a{color:#ffd76e;font-weight:700;text-decoration:none}.bb-login-footer a:hover{text-decoration:underline}.bb-login-footer a:focus-visible{outline:2px solid #ffd76e;outline-offset:2px}
+@keyframes bb-login-bob{50%{transform:translateY(-6px) rotate(-1deg)}}
+@keyframes bb-login-stripes{to{background-position:40px 0}}
+@media (prefers-reduced-motion:reduce){.bb-login-mascot,.bb-login[data-busy=true] .bb-login-primary{animation:none}}
+/* Loading: the mascot drives in place. The ground and dust move left; every
+   2.4 s the tank recoils, the muzzle flashes and a shell flies off to the right. */
+.bb-boot{display:flex;flex-direction:column;align-items:center;justify-content:center}
+.bb-boot-scene{position:relative;width:640px;height:320px;margin-top:-20px;overflow:hidden;
+  -webkit-mask:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);mask:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent)}
+.bb-boot-ground{position:absolute;left:0;right:0;bottom:36px;height:4px;border-radius:2px;
+  background:repeating-linear-gradient(90deg,#e6b267 0 34px,transparent 34px 58px);background-size:58px 4px;animation:bb-boot-ground .5s linear infinite}
+.bb-boot-tank{position:absolute;left:130px;bottom:38px;width:300px;height:275px;animation:bb-boot-recoil 2.4s ease-out infinite}
+.bb-boot-art{display:block;width:100%;height:100%;filter:drop-shadow(0 10px 6px #0008);transform-origin:50% 100%;animation:bb-boot-bob .32s ease-in-out infinite alternate;user-select:none}
+/* Muzzle sits at the art's right edge, 56% down. */
+.bb-boot-flash{position:absolute;left:296px;top:115px;width:44px;height:83px;opacity:0;background:url(./boot_puff.png) left center/contain no-repeat;transform-origin:0 50%;transform:scale(.2);animation:bb-boot-flash 2.4s ease-out infinite}
+.bb-boot-shell{position:absolute;left:432px;top:175px;width:22px;height:11px;border:2.5px solid #1b1208;border-radius:3px 9px 9px 3px;
+  background:linear-gradient(#ffe39a,#f4a53a);opacity:0;animation:bb-boot-shell 2.4s linear infinite}
+.bb-boot-boom{position:absolute;left:528px;top:150px;width:44px;height:83px;opacity:0;background:url(./boot_puff.png) center/contain no-repeat;animation:bb-boot-boom 2.4s ease-out infinite}
+.bb-boot-dust{position:absolute;left:140px;bottom:40px;width:22px;height:22px;border-radius:50%;background:#e6b26799;border:2px solid #1b120833;opacity:0;
+  animation:bb-boot-dust .9s ease-out infinite;animation-delay:calc(var(--i)*.3s)}
+.bb-boot .bb-login-title{font-size:54px;margin-top:-6px!important}
+.bb-boot-bar{position:relative;width:280px;height:14px;margin-top:20px;border:2px solid #1b1208;border-radius:8px;background:#fff9ec;overflow:hidden;box-shadow:0 3px 0 #1b1208}
+.bb-boot-bar::before{content:'';position:absolute;top:0;bottom:0;left:-40%;width:40%;border-radius:5px;background:linear-gradient(90deg,#ffd76e,#f4a53a);animation:bb-boot-slide 1.1s ease-in-out infinite}
+.bb-boot-note{margin-top:12px!important;font-size:14px;color:#cfe7df}
+.bb-boot[data-failed=true] .bb-boot-scene *{animation-play-state:paused}
+@keyframes bb-boot-slide{to{left:100%}}
+@keyframes bb-boot-ground{to{background-position:-58px 0}}
+@keyframes bb-boot-bob{to{transform:translateY(-4px) rotate(-.6deg)}}
+@keyframes bb-boot-recoil{0%,100%{transform:none}2%{transform:translateX(-14px) rotate(-1.5deg)}12%{transform:none}}
+@keyframes bb-boot-flash{0%{opacity:1;transform:scale(.3)}5%{opacity:1;transform:scale(1.15)}12%,100%{opacity:0;transform:scale(1.4)}}
+@keyframes bb-boot-shell{0%{opacity:1;transform:none}24%{opacity:1;transform:translateX(100px)}25%,100%{opacity:0;transform:translateX(100px)}}
+@keyframes bb-boot-boom{0%,24%{opacity:0;transform:scale(.2)}27%{opacity:1;transform:scale(1.2)}36%,100%{opacity:0;transform:scale(1.6)}}
+@keyframes bb-boot-dust{0%{opacity:.9;transform:translate(0,0) scale(.5)}100%{opacity:0;transform:translate(-70px,-18px) scale(1.5)}}
+@media (prefers-reduced-motion:reduce){.bb-boot-scene *{animation-duration:0s!important;animation-iteration-count:1!important}.bb-boot-bar::before{animation:none;left:0;width:100%}}
+.bb-boot-note[data-kind=error]{max-width:420px;padding:9px 14px;border-radius:9px;background:#f9d6c4;color:#8a2c0d;border:1px solid #d9885f;font-weight:600;text-align:center}
+.bb-boot-reload{width:200px;margin-top:14px}
