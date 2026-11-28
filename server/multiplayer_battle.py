@@ -37,7 +37,13 @@ TICK_SECONDS = .02
 CHECKPOINT_SECONDS = float(os.environ.get('BB_SHARED_CHECKPOINT_SECONDS', '1'))
 LATE_TICK_SECONDS = .025
 METRIC_TICKS = 3000  # One minute of ticks.
-LOADING_TIMEOUT = 20.0
+# Friends enter together: a player who is still loading holds the match.
+# Only a player who stops reporting progress for LOADING_STALL seconds is
+# left behind, and LOADING_LIMIT keeps one slow machine from blocking forever.
+# The client reports nothing while it reads the data catalog, so a player with
+# no report yet waits for LOADING_LIMIT, not LOADING_STALL.
+LOADING_STALL = 30.0
+LOADING_LIMIT = 120.0
 DISCONNECT_GRACE = 120.0
 QUEUE_BYTES = 4 * 1024 * 1024
 DDL = ('CREATE TABLE IF NOT EXISTS multiplayer_matches ('
@@ -157,6 +163,7 @@ class Match:
     initialized: set = field(default_factory=set)
     left: set = field(default_factory=set)
     loaded: dict = field(default_factory=dict)
+    progress_at: dict = field(default_factory=dict)
     disconnected_at: dict = field(default_factory=dict)
     mailboxes: dict = field(default_factory=dict)
     pending: list = field(default_factory=list)
@@ -647,6 +654,7 @@ class BattleService:
         match=self._match(profile)
         if match is None or not 0<=progress<=100:
             raise ValueError('Tiến trình tải phòng không hợp lệ.')
+        if progress>match.loaded.get(profile,0):match.progress_at[profile]=self._monotonic()
         match.loaded[profile]=progress
         match.states[profile]['battle']['loaded']=progress
         packet=(1709,struct.pack('<III',profile,15,progress))
@@ -784,8 +792,10 @@ class BattleService:
             return
         for ident in expired:
             self._leave(ident,True)
+        loading=match.connected-match.entered-match.left
         if (match.phase=='loading' and match.active()
-                and (not (match.connected-match.entered-match.left) or now-match.created>=LOADING_TIMEOUT)):
+                and (not loading or now-match.created>=LOADING_LIMIT
+                     or all(now-match.progress_at.get(ident,now)>=LOADING_STALL for ident in loading))):
             self._open_barrier(match)
             now=self._monotonic()
         self._advance_clock(match,now)
