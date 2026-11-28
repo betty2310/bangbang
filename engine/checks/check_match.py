@@ -89,9 +89,10 @@ K07_OPTIONS = '--player-tanks --skill-targets --aim'
 K07_PLAYERS = ','.join([MEDUSA, FIRE_GOD, CHU_DU, GILGAMESH, GUNDAM, MEDUSA, GILGAMESH, CHU_DU, FIRE_GOD, GUNDAM])
 K07_PLAYERS_4 = ','.join([CHU_DU, MEDUSA, FIRE_GOD, GILGAMESH, GUNDAM, FIRE_GOD, GILGAMESH, CHU_DU, MEDUSA, GUNDAM])
 K07_BOTS = '--policy legacy --tanks ' + ','.join([FIRE_GOD, CHU_DU, MEDUSA, GILGAMESH] * 2 + [FIRE_GOD, CHU_DU])
-# Against tanks that silence and stun: the channels and the prepared skills end early.
+# Against tanks that silence and stun (the channels and the prepared skills end early), and
+# Lu Bu and Sword God, whose resource a Medusa drains.
 K07_MIXED = '--policy legacy --tanks ' + ','.join([MEDUSA, GILGAMESH, FIRE_GOD, CHU_DU, MEDUSA,
-                                                   PANDA, GROOT, IRON_MAN, ZORO, CHOPPER])
+                                                   PANDA, GROOT, IRON_MAN, LU_BU, SWORD_GOD])
 # Ten Gundams, the bots with the policy elite_v1 (Bot V3).
 ELITE = BOTS.replace('legacy', 'elite_v1')
 # (name, engine that must run the room, options of record_match.py)
@@ -210,7 +211,7 @@ CASES = (
      '--inputs 1 --seed d71 --meet 100 --crystals --seconds 60 --pause 2765'),
     ('k07_bots_map34', 'rust', f'{K07_BOTS} --map 34 --inputs 3 --seed c72 --seconds 80 --pause 711'),
     ('k07_bots_map4_mixed', 'rust', f'{K07_MIXED} --map 4 --inputs 3 --seed c4 --difficulty hard,nightmare '
-     '--seconds 90'),
+     '--seconds 80'),
     # Bots with the policy elite_v1: the team orders, the fights in contact, the held basic
     # attack, the route search of a bot that is off the grid, and a pause (the times move).
     ('elite_5v5_map34', 'rust', f'{ELITE} --map 34 --inputs 3 --seed b0'),
