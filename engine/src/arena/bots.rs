@@ -390,6 +390,19 @@ pub(crate) fn observable(arena: &Arena, observer: usize, target: usize, now: Ms)
     Ok(dist(start, pos) <= 960.0 && arena.map.wall_contact(start, pos, 0.0, &exclude, false).is_none())
 }
 
+/// `team_visible(arena, actor, target, now)`: a tank of the camp of the actor sees the
+/// target (the target lock of some skills, also for players).
+pub(crate) fn team_visible(arena: &Arena, i: usize, target: usize, now: Ms) -> R<bool> {
+    let camp = arena.actors[i].camp;
+    for scout in 0..arena.actors.len() {
+        let actor = &arena.actors[scout];
+        if actor.alive() && actor.camp == camp && !actor.is_npc() && observable(arena, scout, target, now)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// `observe(arena, actor, brain, now)`: the enemies and the obstacles that a tank of the
 /// camp sees. `previous` is the observation before this one, for the speed of a target.
 pub(super) fn observe(arena: &Arena, i: usize, previous: &[Observation], now: Ms) -> R<Vec<Observation>> {

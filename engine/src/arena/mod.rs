@@ -454,6 +454,21 @@ pub struct Ext {
     pub info_written: bool,
     /// `info['death_floor']`.
     pub death_floor: Option<Decimal>,
+    /// `freeze_consumed_version` (Thuy Tinh): the version of the freeze 353205 that the
+    /// R of a Thuy Tinh used.
+    pub freeze_consumed_version: Option<u32>,
+    /// `water_motion_reclip` (Thuy Tinh): a water wall cut the forced motion of the actor.
+    pub water_motion_reclip: Option<WaterReclip>,
+}
+
+/// The record of a motion that a new water wall cut (`water_motion_reclip`).
+#[derive(Clone, Debug)]
+pub struct WaterReclip {
+    pub generation: u32,
+    /// `origin['motion']`: the motion before the first cut.
+    pub origin: Option<Motion>,
+    /// `motion`: the motion after the cut.
+    pub motion: Option<Motion>,
 }
 
 /// A tank or a map object (`battle_runtime.TankActions`).
@@ -1159,6 +1174,12 @@ impl Arena {
             }
             if let Some(wall) = &mut actor.ext.water_wall {
                 shift(&mut wall.end);
+            }
+            if let Some(record) = &mut actor.ext.water_motion_reclip {
+                for motion in [&mut record.origin, &mut record.motion].into_iter().flatten() {
+                    shift(&mut motion.begin);
+                    shift(&mut motion.end);
+                }
             }
             match &mut actor.kit {
                 Kit::Tank(state) => state.rebase(&shift),
