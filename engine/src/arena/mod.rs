@@ -7,19 +7,22 @@
 //!
 //! The arena has the rules of these rooms only: the maps of `SUPPORTED_MAPS`, and
 //! players and bots with the tanks of `SUPPORTED_TANKS`. The bots have the policy
-//! `legacy` (`bots.rs`). `Arena::new` gives
+//! `legacy` (`bots.rs`) or `elite_v1` (`elite.rs`). `Arena::new` gives
 //! `ArenaError::Unsupported` for all other rooms, and the server then uses the Python
 //! engine for that room.
 
 mod actor;
 pub mod bots;
 mod dict;
+mod elite;
 mod entry;
 mod gundam;
 mod map_objects;
 mod pk_rules;
+mod pro_navigation;
 #[cfg(feature = "python")]
 pub mod py;
+mod teamwork;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -520,10 +523,12 @@ pub struct ArenaSpec {
     /// The players in the order of `multiplayer_players`. The owner of the room has
     /// the object ID 1.
     pub players: Vec<PlayerSpec>,
-    /// The bots in the order of `room_bots(state)`. All bots have the policy `legacy`.
+    /// The bots in the order of `room_bots(state)`.
     pub bots: Vec<BotSpec>,
     /// The level of the bots of camp 1 and of camp 2 (`bot_difficulty_camps`).
     pub bot_difficulty: [bots::Difficulty; 2],
+    /// The AI of the bots of camp 1 and of camp 2 (`bot_policy.policy_for`).
+    pub bot_policy: [bots::Policy; 2],
     /// The seed of the random generator, as hexadecimal text.
     pub seed_hex: String,
     /// The clock of the match at the start.
@@ -566,6 +571,8 @@ pub struct Arena {
     /// `arena.navigation`: the caches of the walk grid, for the routes of the bots.
     pub(crate) nav: Navigation,
     pub(crate) bot_caches: bots::Caches,
+    /// The policy of the bots of each camp, and the plans of the teams of Bot V3 bots.
+    pub(crate) elite: elite::State,
 }
 
 const BUFF_TABLE: &str = "BuffTemplate_table.xml";
@@ -676,6 +683,7 @@ impl Arena {
             bot_brains: Dict::new(),
             nav: Navigation::new(),
             bot_caches: bots::Caches::default(),
+            elite: elite::State::new(spec.bot_policy),
         };
         // The owner has the first start point of its camp.
         let mut indices = [0usize; 2];
@@ -942,6 +950,7 @@ impl Arena {
             brain.repath_at = 0;
             brain.path.clear();
         }
+        self.elite.rebase(shift);
         let pk = &mut self.pk;
         shift(&mut pk.begin);
         shift(&mut pk.end);
