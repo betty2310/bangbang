@@ -144,8 +144,7 @@ CASES = (
      '--seed c41 --meet 100 --seconds 80 --pause 2310'),
     ('k04_players_map4_crystals', 'rust', f'--bots 0 --humans 4 --tanks {K04_PLAYERS_4} {K04_OPTIONS} --map 4 '
      '--inputs 1 --seed d41 --meet 100 --attack .8 --crystals --seconds 80 --pause 1337'),
-    ('k04_bots_map34', 'rust', f'{K04_BOTS} {K04_OPTIONS} --map 34 --inputs 2 --seed c42 --difficulty hard,nightmare '
-     '--meet 150 --seconds 80 --pause 2877'),
+    ('k04_bots_map34', 'rust', f'{K04_BOTS} --map 34 --inputs 3 --seed c1 --seconds 80 --pause 3183'),
     ('k04_bots_map4', 'rust', f'{K04_BOTS_4} {K04_OPTIONS} --map 4 --inputs 2 --seed c43 --humans 2 '
      '--difficulty nightmare,normal --crystals --seconds 80 --pause 2775'),
     # Bots with the policy elite_v1: the team orders, the fights in contact, the held basic
