@@ -187,6 +187,9 @@ pub struct Brain {
     pub objective: Option<&'static str>,
     /// The keys that the kit of the bot adds to the brain.
     pub kit: Option<Box<dyn TankState>>,
+    /// `brain['aim']`: the mouse direction of the last fight (`steer` of bot_ai05, 08 and 19).
+    /// Zoro and Tsubasa aim their reflected shots there.
+    pub aim: Option<Point>,
     /// Bot V3: `elite_micro_policy == 'legacy_contact'`. The last decision used the
     /// legacy fight code, because the camp saw an enemy tank near the bot.
     pub contact: bool,
