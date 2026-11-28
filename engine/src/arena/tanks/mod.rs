@@ -301,6 +301,9 @@ pub struct TankRules {
     /// The skill slots that have a charge attribute (`e_next_charge`, `space_next_charge`,
     /// `r_next_charge`); `crystal_combat.cooldown` does not shorten them.
     pub charge_slots: &'static [u8],
+    /// The kit has the attribute `mp` (`Ext::mp`) from the start: `actor_info` reads
+    /// `getattr(actor, 'mp', int(actor.stats['iMp']))`.
+    pub mp: bool,
     /// The cooldown packets of one slot in `resume_packets`: `(arena, actor, slot, the
     /// viewer is the actor)`. The default is `[actor._cooldown(slot)]`; some kits add
     /// `_cooldown(slot, True)` for the viewer.
@@ -542,6 +545,7 @@ pub(crate) const DEFAULT: TankRules = TankRules {
     resource: no_resource,
     channel_dest: no_channel,
     charge_slots: &[],
+    mp: false,
     resume_cooldown,
     resume_actor: no_resume_actor,
     refers: fields_refer,

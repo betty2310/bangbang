@@ -27,6 +27,8 @@ const SKILL_FIELDS: [(&str, u8); 5] = [
 /// `actor_info(actor, now)`: the `TankInfo` record of a tank.
 pub(crate) fn actor_info(arena: &Arena, i: usize, now: Ms) -> R<Vec<u8>> {
     let actor = &arena.actors[i];
+    // `getattr(actor, 'mp', iMp)`: after a respawn each tank has `mp == iMp`.
+    let mp = if actor.rules.mp { Some(actor.ext.mp) } else { None };
     tank_info(
         arena,
         i,
@@ -34,6 +36,7 @@ pub(crate) fn actor_info(arena: &Arena, i: usize, now: Ms) -> R<Vec<u8>> {
         ceil_decimal(&actor.hp)?,
         ceil_decimal(&actor.max_hp)?,
         arena.shield_amount(i, now)?,
+        mp,
     )
 }
 
@@ -42,13 +45,14 @@ pub(crate) fn actor_info(arena: &Arena, i: usize, now: Ms) -> R<Vec<u8>> {
 pub(crate) fn respawn_info(arena: &Arena, i: usize) -> R<Vec<u8>> {
     let actor = &arena.actors[i];
     let hp = actor.hp.to_integral_value(Rounding::Down).to_i64()?;
-    tank_info(arena, i, actor.spawn, hp, hp, 0)
+    tank_info(arena, i, actor.spawn, hp, hp, 0, None)
 }
 
-/// `_tank_info(...)`.
-fn tank_info(arena: &Arena, i: usize, position: Point, hp: i64, max_hp: i64, shield: i64) -> R<Vec<u8>> {
+/// `_tank_info(...)`. `mp` is the resource now; `None` is `iMp`.
+fn tank_info(arena: &Arena, i: usize, position: Point, hp: i64, max_hp: i64, shield: i64, mp: Option<i64>) -> R<Vec<u8>> {
     let actor = &arena.actors[i];
-    let mp = actor.stats.int_or("iMp", 0)? as i32;
+    let max_mp = actor.stats.int_or("iMp", 0)? as i32;
+    let mp = mp.map_or(max_mp, |mp| mp as i32);
     let level = actor.info.tank_level;
     let mut writer = Writer::new();
     writer
@@ -77,7 +81,7 @@ fn tank_info(arena: &Arena, i: usize, position: Point, hp: i64, max_hp: i64, shi
         .u8(1)
         .u8(level as u8)
         .i32(mp)
-        .i32(mp)
+        .i32(max_mp)
         .i32(shield as i32);
     Ok(writer.finish())
 }
