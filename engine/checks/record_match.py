@@ -42,6 +42,8 @@ Options:
                       nearest ally (the player itself when no ally is alive)
     --player-tanks    each player after the first has the tank of its object in --tanks (object N is
                       item N), not the last tank of --tanks
+    --ally-skills     the skills of ALLY_SKILLS (support skills on a teammate) name the nearest ally,
+                      or the player itself when no ally is alive
     --aim             a player whose tank channels a beam (Iron Man) sends message 514 to aim it at
                       the nearest enemy, instead of a move or an attack
 """
@@ -61,6 +63,8 @@ sys.path.insert(0, str(REPO / 'server'))
 TICK = .02
 # The direction codes of message 501, as in battle_runtime.DIRECTIONS.
 DIRECTIONS = ((-1, -1), (0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (0, 0))
+# The skill slots that need a teammate as the target (--ally-skills), for each tank.
+ALLY_SKILLS = {10000037: (1,), 10000073: (2, 10), 10000085: (1, 2)}
 
 
 class Clock:
@@ -194,6 +198,7 @@ def main():
     parser.add_argument('--meet', type=int)
     parser.add_argument('--skill-targets', action='store_true')
     parser.add_argument('--aim', action='store_true')
+    parser.add_argument('--ally-skills', action='store_true')
     parser.add_argument('--player-tanks', action='store_true')
     options = parser.parse_args()
 
@@ -315,7 +320,7 @@ def main():
                         ident = target.id if slot == 0 else 0
                         if options.skill_targets and slot in (1, 2):
                             ident = target.id
-                        elif options.skill_targets and slot == 10:
+                        if options.ally_skills and slot in ALLY_SKILLS.get(actor.info['tank_id'], ()) or options.skill_targets and slot == 10:
                             allies = [a for a in match.arena.actors.values() if a.camp == actor.camp and a.alive
                                       and a is not actor and not a.info.get('npc_template')]
                             ident = min(allies, key=lambda a: (a.position_at(now)[0] - x) ** 2 + (a.position_at(now)[1] - y) ** 2).id if allies else actor.id
