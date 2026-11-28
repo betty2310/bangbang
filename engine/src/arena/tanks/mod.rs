@@ -29,9 +29,13 @@ pub(crate) mod captain;
 pub(crate) mod chopper;
 pub(crate) mod edwina;
 pub(crate) mod common;
+pub(crate) mod diaochan;
+pub(crate) mod elsa;
+pub(crate) mod fox;
 pub(crate) mod giong;
 pub(crate) mod groot;
 pub(crate) mod gundam;
+pub(crate) mod hikari;
 pub(crate) mod hulk;
 pub(crate) mod hulu;
 pub(crate) mod ironman;
@@ -46,11 +50,13 @@ pub(crate) mod panda;
 pub(crate) mod pikachu;
 pub(crate) mod quanvu;
 pub(crate) mod scorpion;
+pub(crate) mod sponge;
 pub(crate) mod starlord;
 pub(crate) mod swordgod;
 pub(crate) mod teddy;
 pub(crate) mod thachsanh;
 pub(crate) mod thor;
+pub(crate) mod thuytinh;
 pub(crate) mod wukong;
 pub(crate) mod zhaoyun;
 pub(crate) mod zoro;
@@ -600,6 +606,12 @@ pub(crate) static ALL: &[&TankRules] = &[
     &swordgod::RULES,
     &kirito::RULES,
     &mulan::RULES,
+    &sponge::RULES,
+    &diaochan::RULES,
+    &thuytinh::RULES,
+    &fox::RULES,
+    &elsa::RULES,
+    &hikari::RULES,
 ];
 
 /// The kit of a tank, or `None` when the engine does not have it.
