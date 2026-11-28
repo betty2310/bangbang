@@ -288,6 +288,24 @@ pub struct TankRules {
     /// The skill slots that have a charge attribute (`e_next_charge`, `space_next_charge`,
     /// `r_next_charge`); `crystal_combat.cooldown` does not shorten them.
     pub charge_slots: &'static [u8],
+    /// The cooldown packets of one slot in `resume_packets`: `(arena, actor, slot, the
+    /// viewer is the actor)`. The default is `[actor._cooldown(slot)]`; some kits add
+    /// `_cooldown(slot, True)` for the viewer.
+    pub resume_cooldown: fn(&Arena, usize, u8, bool) -> Packets,
+    /// The packets of the kit of an actor in `resume_packets` at a stage of the loop:
+    /// `(arena, actor, viewer, now, stage)`.
+    pub resume_actor: fn(&Arena, usize, usize, Ms, Resume) -> Packets,
+}
+
+/// A stage of `resume_packets` at which a kit can add packets for its actor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Resume {
+    /// After the cooldowns, before the buffs of the actor.
+    BeforeBuffs,
+    /// After the buffs of the actor, before its speed.
+    AfterBuffs,
+    /// The loop of the presentations after the projectiles (`channel`, `ready`).
+    Presentation,
 }
 
 /// A field of a kit that the core or a bot reads with `getattr(actor, name, None)`.
@@ -419,6 +437,12 @@ fn no_channel(_: &mut Arena, i: usize, _: Point) -> R<()> {
 fn no_resume(_: &Arena, _: usize, _: &dyn TankState, _: Ms) -> Packets {
     Ok(Vec::new())
 }
+fn resume_cooldown(arena: &Arena, i: usize, slot: u8, _: bool) -> Packets {
+    Ok(vec![(arena.actors[i].rules.cooldown_packet)(arena, i, slot)?])
+}
+fn no_resume_actor(_: &Arena, _: usize, _: usize, _: Ms, _: Resume) -> Packets {
+    Ok(Vec::new())
+}
 
 impl Debug for TankRules {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -486,6 +510,8 @@ pub(crate) const DEFAULT: TankRules = TankRules {
     resource: no_resource,
     channel_dest: no_channel,
     charge_slots: &[],
+    resume_cooldown,
+    resume_actor: no_resume_actor,
 };
 
 /// The kits of the engine.

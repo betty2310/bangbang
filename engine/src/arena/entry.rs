@@ -7,6 +7,7 @@ use crate::geometry::{dist, Point};
 use crate::protocol::{self, Scene, Writer};
 
 use super::actor::{attribute_packet, pack_i16, scene};
+use super::tanks::Resume;
 use super::{
     ceil_decimal, map_objects, pk_rules, round_float, round_point, ActorEvent, Arena, Callback, Ms, Out,
     FOREVER, R, SKILL_TABLE, TANK_BASE_TABLE,
@@ -218,8 +219,9 @@ pub(crate) fn resume_packets(arena: &Arena, viewer: usize, now: Ms) -> R<Vec<Out
             packets.push(Out::new(1553, writer.finish()));
         }
         for (slot, _) in &actor.cooldowns {
-            packets.push((arena.actors[position].rules.cooldown_packet)(arena, position, *slot)?);
+            packets.extend((actor.rules.resume_cooldown)(arena, position, *slot, actor.id == viewer_id)?);
         }
+        packets.extend((actor.rules.resume_actor)(arena, position, viewer, now, Resume::BeforeBuffs)?);
         for ((owner, template), (ident, end)) in arena.active_buffs.iter() {
             if *owner != actor.id || *end <= now {
                 continue;
@@ -241,6 +243,7 @@ pub(crate) fn resume_packets(arena: &Arena, viewer: usize, now: Ms) -> R<Vec<Out
                 .u32(duration);
             packets.push(Out::new(1558, writer.finish()));
         }
+        packets.extend((actor.rules.resume_actor)(arena, position, viewer, now, Resume::AfterBuffs)?);
         if !actor.is_npc() {
             packets.push(attribute_packet(actor.info.acct_id, 1, arena.speed(position, now)?));
             packets.push(attribute_packet(
@@ -262,6 +265,17 @@ pub(crate) fn resume_packets(arena: &Arena, viewer: usize, now: Ms) -> R<Vec<Out
                 moves: vec![protocol::move_event(motion.dest, pack_i16(speed)?, kind, actor.id)?],
                 ..Default::default()
             })?);
+        }
+    }
+    // The scene objects of the kits. The other camp does not see a hidden object.
+    let viewer_camp = arena.actors[viewer].camp;
+    for body in arena.objects.values() {
+        let template = body.get(4..8).map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+        let camp = body.get(16).copied().unwrap_or(0);
+        if !matches!(template, 307211 | 376401 | 358301) || camp == viewer_camp {
+            let mut packet = arena.scene_id.to_le_bytes().to_vec();
+            packet.extend_from_slice(body);
+            packets.push(Out::new(1556, packet));
         }
     }
     // Python reads the events in the order of its heap list.
@@ -302,6 +316,10 @@ pub(crate) fn resume_packets(arena: &Arena, viewer: usize, now: Ms) -> R<Vec<Out
             }
             _ => {}
         }
+    }
+    // The presentations of the skills that the tanks prepare or channel now.
+    for position in 0..arena.actors.len() {
+        packets.extend((arena.actors[position].rules.resume_actor)(arena, position, viewer, now, Resume::Presentation)?);
     }
     Ok(packets)
 }
