@@ -6,6 +6,13 @@ from storage import connection
 from account_lifecycle import account_lock, blocked, valid_user
 
 
+# A browser session slides forward on use, so a player who returns within a
+# week resumes without typing the password again.  Login tokens minted for one
+# native AUTH handshake live only for TOKEN_LIFETIME.
+SESSION_LIFETIME = 7*24*3600
+TOKEN_LIFETIME = 300
+
+
 def hash_pw(password, salt):
     return hashlib.sha256((salt+password).encode('utf-8')).hexdigest()
 
@@ -14,39 +21,33 @@ class Store:
     def __init__(self, path=None):
         self.path = path
 
-    def _mint(self, db, username):
+    def _mint(self, db, username, lifetime=SESSION_LIFETIME):
         if not valid_user(db, username):
             return None, None
         token,cookie = secrets.token_hex(16),secrets.token_hex(16)
         now = time.time()
         db.execute('DELETE FROM sessions WHERE exp<?',(now,))
-        # The login token and the web cookie share this row, so it starts with
-        # the cookie lifetime; a 5-minute start logged idle players out.
-        db.execute('INSERT INTO sessions VALUES (?,?,?,?)',(token,username,cookie,now+3600))
+        # A login row holds the browser cookie, so it starts with the session
+        # lifetime; a 5-minute start logged idle players out.
+        db.execute('INSERT INTO sessions VALUES (?,?,?,?)',(token,username,cookie,now+lifetime))
         return token,cookie
 
-    def login(self, username, password, create=True):
+    def login(self, username, password):
+        """Sign in to an existing account.  Players cannot register here:
+        only the local administrator creates accounts (web buff)."""
         username = username.strip()
         # Explicit local test account requested by the owner. It still has a
         # stored salted password and follows the same session/identity checks.
-        # Other accounts retain the existing registration/login length policy.
         local_test = username == '1' and len(password) >= 1
         if not local_test and (not 3<=len(username)<=32 or len(password)<6):
-            return {'success':False,'message':'Tài khoản 3–32 ký tự, mật khẩu ≥ 6.'}
+            return {'success':False,'message':'Sai tài khoản hoặc mật khẩu.'}
         with account_lock(username, self.path), connection(self.path,write=True) as db:
             if blocked(db, username):
-                return {'success':False,'message':'Tài khoản đã bị xóa. Liên hệ quản trị local.'}
+                return {'success':False,'message':'Tài khoản đã bị khóa. Liên hệ quản trị viên.'}
             user = db.execute('SELECT salt,pw FROM users WHERE username=?',(username,)).fetchone()
-            if user is None and not create:
-                # The HTML5 client asks the player first, so a typo or a
-                # different letter case does not open an empty new account.
-                return {'success':False,'code':'unknown_user',
-                        'message':'Tài khoản chưa tồn tại.'}
-            if user is None:
-                salt = secrets.token_hex(8)
-                db.execute('INSERT INTO users VALUES (?,?,?,?)',
-                           (username,salt,hash_pw(password,salt),int(time.time())))
-            elif user['pw']!=hash_pw(password,user['salt']):
+            # One message for an unknown name and a wrong password, so the form
+            # does not reveal which account names exist.
+            if user is None or not secrets.compare_digest(user['pw'], hash_pw(password,user['salt'])):
                 return {'success':False,'message':'Sai tài khoản hoặc mật khẩu.'}
             token,cookie = self._mint(db,username)
         return dict(success=True,username=username,loginToken=token,cookie=cookie)
@@ -71,10 +72,10 @@ class Store:
             return dict(username=row['username'],cookie=row['cookie'],exp=exp)
 
     def session_from_token(self, token, expected_username=None):
-        return self._session('token',token,300,expected_username)
+        return self._session('token',token,TOKEN_LIFETIME,expected_username)
 
     def session_from_cookie(self, cookie):
-        return self._session('cookie',cookie,3600)
+        return self._session('cookie',cookie,SESSION_LIFETIME)
 
     def mint_flash_token(self, username):
         with account_lock(username, self.path), connection(self.path,write=True) as db:
@@ -97,8 +98,10 @@ class Store:
                              (cookie,time.time())).fetchone()
             if row is None or not valid_user(db,row['username']):
                 return None
-            db.execute('UPDATE sessions SET exp=? WHERE token=?', (time.time()+3600,row['token']))
-            token = self._mint(db,row['username'])[0]
+            db.execute('UPDATE sessions SET exp=MAX(exp,?) WHERE token=?', (time.time()+SESSION_LIFETIME,row['token']))
+            # This row's cookie never reaches the browser; it carries only a
+            # one-use AUTH token.
+            token = self._mint(db,row['username'],TOKEN_LIFETIME)[0]
             return dict(success=True,username=row['username'],loginToken=token) if token else None
 
     def logout_cookie(self, cookie):

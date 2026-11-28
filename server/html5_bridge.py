@@ -31,6 +31,8 @@ import time
 from http import HTTPStatus
 from urllib.parse import parse_qs, urlsplit
 
+from auth_store import SESSION_LIFETIME
+
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 TCP_DESTINATION = ("127.0.0.1", 49119)
 MAX_FRAME = 1024 * 1024
@@ -158,7 +160,7 @@ class SessionLease:
     No password, token or cookie is emitted to a log by this module.
     """
     RENEW_INTERVAL = 60.0
-    LIFETIME = 3600
+    LIFETIME = SESSION_LIFETIME
 
     def __init__(self, session, store):
         self.username = session["username"]

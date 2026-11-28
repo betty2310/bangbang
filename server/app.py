@@ -30,7 +30,7 @@ DATA = ROOT / "data"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 
-from auth_store import Store
+from auth_store import Store, SESSION_LIFETIME
 from storage_import import initialize
 from storage import connection, SCHEMA_VERSION
 from server_logging import configure, get_logger, LEVELS
@@ -96,7 +96,7 @@ class Handler(SimpleHTTPRequestHandler):
         elif set_cookie:
             self.send_header(
                 "Set-Cookie",
-                f"bb_web_session={set_cookie}; Path=/; Max-Age=86400; HttpOnly; SameSite=Lax",
+                f"bb_web_session={set_cookie}; Path=/; Max-Age={SESSION_LIFETIME}; HttpOnly; SameSite=Lax",
             )
         self.end_headers()
         self.wfile.write(body)
@@ -220,8 +220,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(400,dict(success=False,message=str(exc)))
         if path == "/api/login":
             payload = self._read_json()
-            result = STORE.login(str(payload.get("username") or ""), str(payload.get("password") or ""),
-                                 create=payload.get("create", True) is not False)
+            # Registration is closed: a "create" field is ignored.
+            result = STORE.login(str(payload.get("username") or ""), str(payload.get("password") or ""))
             if result.get("success"):
                 cookie = result.pop("cookie")
                 return self._json(200, result, set_cookie=cookie)

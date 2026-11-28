@@ -2,6 +2,7 @@ import {SixcubeStream} from './sixcube.js';
 import {encodeVersion, encodeLogin, encodeBind, encodeEnter, encodeReady,
   encodeSync, encodeTick, encodeChatHeartbeat, encodeChat} from './protocol.js';
 import {decodePacket} from './protocol_m8.js';
+import {TabSessions} from './session_tabs.js';
 
 const PHASE_TIMEOUT = 12000;
 // The displayed ping is the median of recent C61 -> S1003 round trips. One
@@ -14,6 +15,15 @@ const GARAGE_PACKETS = [1100, 1455, 1454, 1045, 1023, 1150, 1724];
 const CONTAINER_IDS = [0, 2, 3, 4, 6, 7, 9, 10];
 const CHAT_HISTORY = 100;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const PLAYING_PHASES = new Set(['web', 'auth', 'gate', 'sync', 'ready', 'reconnecting']);
+// The server refuses a second connection for one character by closing GATE.
+const ELSEWHERE = 'Nhân vật đang được chơi ở nơi khác (tab hoặc trình duyệt khác).';
+const LAST_USER = 'bb-last-username', SIGNED_IN = 'bb-signed-in';
+const remember = (key, value) => {
+  try { value == null ? localStorage.removeItem(key) : localStorage.setItem(key, value); } catch { /* Private mode. */ }
+};
+export const lastUsername = () => { try { return localStorage.getItem(LAST_USER) || ''; } catch { return ''; } };
+const wasSignedIn = () => { try { return localStorage.getItem(SIGNED_IN) === '1'; } catch { return false; } };
 
 /** A binary stream for one native role. A WebSocket message is not a TCP frame. */
 export class NativeChannel {
@@ -145,13 +155,17 @@ export class LobbyConnection {
     this.reconnectAttempt = 0;
     this.pingSamples = [];
     this.state = this.emptyState();
+    this.tabs = new TabSessions(this);
   }
 
   emptyState() {
     return {phase: 'idle', message: 'Đăng nhập để kết nối sảnh.', username: '', accountId: null,
       charUuid: '', character: null, tanks: [], containers: {}, packets: [], packetCount: 0,
       bytesReceived: 0, stages: {web: false, auth: false, gate: false, lobby: false, chat: false},
-      latencyMs: null, reconnectAttempt: 0, chatMessages: [], chatSequence: 0};
+      latencyMs: null, reconnectAttempt: 0, chatMessages: [], chatSequence: 0,
+      // resumeAs: the signed-in account this tab can continue without a password.
+      // elsewhere: another tab or browser plays that account now.
+      resumeAs: '', elsewhere: false};
   }
 
   update(values = {}) { Object.assign(this.state, values);
@@ -168,7 +182,7 @@ export class LobbyConnection {
         sex: s.character.sex} : null, tanks: s.tanks, containers: s.containers,
       packets: s.packets.slice(-80), packetCount: s.packetCount, bytesReceived: s.bytesReceived,
       stages: {...s.stages}, latencyMs: s.latencyMs, reconnectAttempt: s.reconnectAttempt,
-      chatMessages: s.chatMessages, chatSequence: s.chatSequence};
+      chatMessages: s.chatMessages, chatSequence: s.chatSequence, resumeAs: s.resumeAs, elsewhere: s.elsewhere};
   }
 
   phase(name, message) { this.update({phase: name, message}); }
@@ -227,13 +241,7 @@ export class LobbyConnection {
     this.phase('web', 'Đang xác thực tài khoản…');
     let result;
     try {
-      result = await webRequest('/api/login', {username, password, create: false});
-      // Ask before creating: a typo or another letter case would otherwise
-      // open an empty account and look like lost progress.
-      if (result.code === 'unknown_user' && generation === this.generation
-          && globalThis.confirm?.(`Tài khoản "${username}" chưa tồn tại. Tạo tài khoản mới với tên này?`)) {
-        result = await webRequest('/api/login', {username, password, create: true});
-      }
+      result = await webRequest('/api/login', {username, password});
     }
     catch (error) {
       if (generation === this.generation) this.phase('error', error.message);
@@ -241,19 +249,86 @@ export class LobbyConnection {
     }
     if (generation !== this.generation) return false;
     if (!result.success) { this.phase('error', result.message || 'Đăng nhập thất bại.'); return false; }
+    // The browser cookie now belongs to this account in every tab.
+    this.tabs.post('login', {username: result.username});
+    const other = await this.tabs.playingElsewhere();
+    if (generation !== this.generation) return false;
+    if (other === result.username) { this.showElsewhere(other, 'Tài khoản này đang chơi ở một tab khác.'); return false; }
     // /api/session mints a separate native token. Using the /api/login token in
     // C51 would shorten the row containing the browser cookie to five minutes.
     return this.connect();
   }
 
+  /** Continue a saved session at page load, unless another tab plays it. */
   async restore() {
     const generation = this.generation;
+    const other = await this.tabs.playingElsewhere();
+    if (generation !== this.generation) return false;
+    if (other) { this.showElsewhere(other, 'Tài khoản này đang chơi ở một tab khác.'); return false; }
     try {
       const session = await webRequest('/api/session');
       if (generation !== this.generation) return false;
       if (session.success) return this.connect(session);
+      if (wasSignedIn()) {
+        remember(SIGNED_IN, null);
+        this.update({message: 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.'});
+      }
     } catch (error) { if (generation === this.generation) this.phase('error', error.message); }
     return false;
+  }
+
+  /** The account this tab plays or is connecting, else ''. */
+  playingAs() { return PLAYING_PHASES.has(this.state.phase) && !this.state.elsewhere ? this.state.username : ''; }
+
+  showElsewhere(username, message) {
+    this.state = this.emptyState();
+    this.update({resumeAs: username, elsewhere: true, message});
+  }
+
+  /** Ask the tab that plays this account to stop, then play here. */
+  async takeOver() {
+    const username = this.state.resumeAs || this.state.username;
+    this.tabs.post('takeover', {username});
+    // The server frees the character when the old tab's sockets close.
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      await sleep(attempt ? 1500 : 500);
+      if (await this.connect()) return true;
+      if (!this.lastConnectError?.elsewhere) return false;
+    }
+    return false;
+  }
+
+  /** Called on the playing tab when another tab takes the account over. */
+  async handOver(username) {
+    if (!this.playingAs()) return;
+    const generation = ++this.generation;
+    await this.closeChannels();
+    if (generation === this.generation) this.showElsewhere(username || this.state.username, 'Bạn đã chuyển sang chơi ở tab khác.');
+  }
+
+  async signedInElsewhere(username) {
+    // The new tab finds this one playing the same account and stops itself.
+    if (this.playingAs() === username) return;
+    const generation = ++this.generation;
+    await this.closeChannels();
+    if (generation === this.generation) this.showElsewhere(username, 'Một tab khác vừa đăng nhập tài khoản này.');
+  }
+
+  async signedOutElsewhere() {
+    const generation = ++this.generation;
+    await this.closeChannels();
+    if (generation !== this.generation) return;
+    this.state = this.emptyState();
+    this.update({message: 'Bạn đã đăng xuất ở tab khác.'});
+  }
+
+  /** Show the login form without ending the saved session. */
+  async useAnotherAccount() {
+    const generation = ++this.generation;
+    await this.closeChannels();
+    if (generation !== this.generation) return;
+    this.state = this.emptyState();
+    this.update();
   }
 
   async connect(credentials = null, automatic = false) {
@@ -304,7 +379,10 @@ export class LobbyConnection {
       gate.send(encodeVersion('GATE'));
       await gate.packet(903); ensureCurrent();
       gate.send(encodeBind(sessionKey, accountId));
-      const picked = await gate.packet(1008); ensureCurrent();
+      const picked = await gate.packet(1008).catch(error => {
+        throw error.message.includes('kết nối đã đóng') ? Object.assign(new Error(ELSEWHERE), {elsewhere: true}) : error;
+      });
+      ensureCurrent();
       this.state.charUuid = picked.charUuid;
       gate.send(encodeEnter(picked.charUuid, 0));
       await gate.packets(CHAR_PACKETS); ensureCurrent();
@@ -338,6 +416,7 @@ export class LobbyConnection {
       this.chat = chat;
       this.reconnectAttempt = 0;
       this.state.reconnectAttempt = 0;
+      remember(LAST_USER, this.state.username); remember(SIGNED_IN, '1');
       this.phase('ready', 'Đã vào sảnh trên server hiện hành.');
       let beats = 0;
       this.heartbeat = setInterval(() => {
@@ -368,7 +447,10 @@ export class LobbyConnection {
       // final result. Showing 'error' here sent the UI to the login screen and
       // back on every attempt while the server was briefly unreachable.
       if (automatic) this.phase('reconnecting', 'Chưa kết nối lại được. Đang thử lại…');
-      else this.phase('error', error.message);
+      else {
+        if (error.elsewhere) Object.assign(this.state, {resumeAs: this.state.username, elsewhere: true});
+        this.phase('error', error.message);
+      }
       return false;
     }
   }
@@ -434,6 +516,8 @@ export class LobbyConnection {
     await this.closeChannels();
     if (generation !== this.generation) return;
     await webRequest('/api/logout');
+    remember(SIGNED_IN, null);
+    this.tabs.post('logout');
     if (generation !== this.generation) return;
     this.state = this.emptyState();
     this.update({message: 'Đã đăng xuất.'});

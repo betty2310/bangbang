@@ -24,7 +24,7 @@ Giữ các thư mục này nằm cạnh nhau. Không đổi tên hoặc xóa cá
 1. Nhấp đúp **Choi_Ngay.bat**.
 2. Giữ cửa sổ server mở và đợi dòng **SẴN SÀNG**.
 3. Trình duyệt mặc định sẽ mở hai trang: **game** và **web buff**.
-4. Trong trang game, nhập tài khoản rồi bấm **Đăng nhập & vào sảnh**.
+4. Trong trang game, nhập tài khoản rồi bấm **Vào game**. Lần sau mở game, phiên đăng nhập được giữ 7 ngày nên game tự vào sảnh. Trang game không cho tự tạo tài khoản; tạo tài khoản mới trong web buff.
 
 Tài khoản có sẵn để bắt đầu:
 
