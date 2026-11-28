@@ -60,6 +60,13 @@ K03_PLAYERS_4 = ','.join([STAR_LORD, GIONG, GUNDAM, GUNDAM, GUNDAM, GUNDAM, THOR
 # the bot cases is a player: object 1, and on map 4 also player 2 (the last tank of --tanks).
 K03_BOTS = '--policy legacy --tanks ' + ','.join([STAR_LORD] + [THOR, GIONG, PIKACHU, SCORPION] * 2 + [THOR])
 K03_BOTS_4 = '--policy legacy --tanks ' + ','.join([PIKACHU, SCORPION, THOR, GIONG] * 2 + [PIKACHU, STAR_LORD])
+# The tanks of the batch k04 (bot kit bot_ai04): Hulk, Wukong, Luffy, Edwina and Ox King.
+HULK, WUKONG, LUFFY, EDWINA, OX = '10000034', '10000036', '10000046', '10000066', '10000103'
+K04_OPTIONS = '--player-tanks --skill-targets'
+K04_PLAYERS = ','.join([HULK, WUKONG, LUFFY, GUNDAM, GUNDAM, EDWINA, OX, HULK, GUNDAM, GUNDAM])
+K04_PLAYERS_4 = ','.join([EDWINA, OX, GUNDAM, GUNDAM, GUNDAM, WUKONG, LUFFY, GUNDAM, GUNDAM, GUNDAM])
+K04_BOTS = '--policy legacy --tanks ' + ','.join([HULK, WUKONG, LUFFY, EDWINA, OX] * 2)
+K04_BOTS_4 = '--policy legacy --tanks ' + ','.join([OX, EDWINA, LUFFY, WUKONG, HULK] * 2)
 # Ten Gundams, the bots with the policy elite_v1 (Bot V3).
 ELITE = BOTS.replace('legacy', 'elite_v1')
 # (name, engine that must run the room, options of record_match.py)
@@ -131,6 +138,16 @@ CASES = (
     # The pause comes when a bot Thor and two bot Thanh Giongs prepare a skill.
     ('k03_bots_map4', 'rust', f'{K03_BOTS_4} --skill-targets --tank-targets --map 4 --inputs 2 --seed c35 --humans 2 '
      '--difficulty nightmare,normal --crystals --seconds 70 --pause 385'),
+    # Hulk, Wukong, Luffy, Edwina and Ox King (batch k04). Each pause comes when several of these
+    # tanks prepare a skill (ready), leap, vanish, channel or dash.
+    ('k04_players_map34', 'rust', f'--bots 0 --humans 6 --tanks {K04_PLAYERS} {K04_OPTIONS} --map 34 --inputs 1 '
+     '--seed c41 --meet 100 --seconds 80 --pause 2310'),
+    ('k04_players_map4_crystals', 'rust', f'--bots 0 --humans 4 --tanks {K04_PLAYERS_4} {K04_OPTIONS} --map 4 '
+     '--inputs 1 --seed d41 --meet 100 --attack .8 --crystals --seconds 80 --pause 1337'),
+    ('k04_bots_map34', 'rust', f'{K04_BOTS} {K04_OPTIONS} --map 34 --inputs 2 --seed c42 --difficulty hard,nightmare '
+     '--meet 150 --seconds 80 --pause 2877'),
+    ('k04_bots_map4', 'rust', f'{K04_BOTS_4} {K04_OPTIONS} --map 4 --inputs 2 --seed c43 --humans 2 '
+     '--difficulty nightmare,normal --crystals --seconds 80 --pause 2775'),
     # Bots with the policy elite_v1: the team orders, the fights in contact, the held basic
     # attack, the route search of a bot that is off the grid, and a pause (the times move).
     ('elite_5v5_map34', 'rust', f'{ELITE} --map 34 --inputs 3 --seed b0'),
