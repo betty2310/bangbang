@@ -31,6 +31,8 @@ HERE = Path(__file__).resolve().parent
 GUNDAMS = '--bots 0 --tanks 10000019,10000019'
 # Ten Gundams: the players and the bots with the policy legacy.
 BOTS = '--policy legacy --tanks ' + ','.join(['10000019'] * 10)
+# Ten Gundams, the bots with the policy elite_v1 (Bot V3).
+ELITE = BOTS.replace('legacy', 'elite_v1')
 # (name, engine that must run the room, options of record_match.py)
 CASES = (
     ('duel_map34', 'rust', f'{GUNDAMS} --humans 2 --map 34 --inputs 2 --seed 97 --origin-attacks --meet 200'),
@@ -52,9 +54,20 @@ CASES = (
      f'{BOTS} --map 34 --inputs 1 --seed b3 --humans 4 --difficulty nightmare,normal --meet 120 --origin-attacks'),
     ('bots_reconnect_pause', 'rust',
      f'{BOTS} --map 4 --inputs 2 --seed b4 --humans 2 --bots 2 --crystals --level 6 --strength 0 --reconnect 3000 --pause 5000'),
-    # Rooms for the Python engine: bots with another policy or another tank, a player with
-    # a tank that is not a Gundam, a map with other rules.
-    ('fallback_elite_bots', 'python', f'{BOTS.replace("legacy", "elite_v1")} --map 34 --seconds 30 --seed 41'),
+    # Bots with the policy elite_v1: the team orders, the fights in contact, the held basic
+    # attack, the route search of a bot that is off the grid, and a pause (the times move).
+    ('elite_5v5_map34', 'rust', f'{ELITE} --map 34 --inputs 3 --seed b0'),
+    ('elite_5v5_map4', 'rust', f'{ELITE} --map 4 --inputs 3 --seed c1'),
+    ('elite_hard_nightmare', 'rust', f'{ELITE} --map 34 --inputs 3 --seed d2 --difficulty hard,nightmare'),
+    ('elite_four_players', 'rust', f'{ELITE} --map 34 --humans 4 --inputs 2 --seed e3 --meet 150'),
+    ('elite_against_legacy', 'rust', f'{BOTS.replace("legacy", "legacy,elite_v1")} --map 34 --inputs 3 --seed e4'),
+    ('elite_reconnect_pause', 'rust',
+     f'{ELITE} --map 4 --inputs 2 --seed e6 --humans 2 --reconnect 3000 --pause 5000'),
+    # A bot that goes to a repair box gets stuck off the grid and searches again (seed a4).
+    ('elite_stuck_repair', 'rust', f'{ELITE} --map 34 --inputs 3 --seed a4'),
+    # Rooms for the Python engine: bots with a build or another tank, a player with a tank
+    # that is not a Gundam, a map with other rules.
+    ('fallback_elite_build', 'python', f'{ELITE} --bot-build --map 34 --seconds 30 --seed 41'),
     ('fallback_bot_tanks', 'python', '--policy legacy --map 34 --seconds 30 --seed 44'),
     ('fallback_other_tank', 'python', '--bots 0 --tanks 10000019,10000053 --humans 2 --map 34 --seconds 30 --seed 42'),
     ('fallback_other_map', 'python', f'{GUNDAMS} --humans 2 --map 19 --seconds 30 --seed 43'),
