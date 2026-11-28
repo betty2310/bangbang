@@ -146,14 +146,20 @@ export function postmatchModel(combat, state = {}, assets = null) {
       items:(self?.items||[]).filter(row => id(row.templateId) && finite(row.count)>0).map(row => ({...row}))}};
 }
 
+/** Base maps play the title and honors 3x faster, both timers and movie frames. */
+export function postmatchSpeed(model) {
+  return !model?.soloPve && BASE_MAPS.has(id(model?.result?.mapId)) ? 3 : 1;
+}
+
 export function nativePostmatchDurations(model, catalog) {
-  const native = catalog?.honors;
+  const native = catalog?.honors, speed = postmatchSpeed(model);
   const fps = native?.fps||24, kind = model.outcome === 'win' ? 'win' : 'lose';
   const start = native?.labels?.[kind==='win'?'label_shengli':'label_shibai'] ?? (kind==='win'?2:96);
   const end = native?.titleComplete?.[kind] ?? (kind==='win'?95:190);
   const count = model.honors.length;
   const branch = native?.branches?.[count] || ({1:{start:503,end:646},2:{start:351,end:502},3:{start:191,end:350}})[count];
-  return {titleMs:(end-start)*1000/fps, honorsMs:branch?(branch.end-branch.start)*1000/fps+(native?.afterMovieMs??1000):0,
+  return {titleMs:(end-start)*1000/fps/speed,
+    honorsMs:branch?((branch.end-branch.start)*1000/fps+(native?.afterMovieMs??1000))/speed:0,
     ...(model.soloPve?{evaluationMs:model.soloPve.won?5000:0,rewardsMs:5000}:{})};
 }
 
@@ -488,7 +494,7 @@ export class M86Postmatch {
   }
   animate(now) {
     const elapsed=Math.max(0,now-this.flow.phaseAt),native=this.catalog?.honors;
-    const position=elapsed*(native?.fps||24)/1000,frame=Math.floor(position);
+    const position=elapsed*(native?.fps||24)*postmatchSpeed(this.flow.model)/1000,frame=Math.floor(position);
     let needsFrame=false;
     if(this.flow.phase==='title'&&this.titleFrame) {
       if(this.flow.model.soloPve&&document.hidden){this.raf=0;return;}

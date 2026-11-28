@@ -35,7 +35,8 @@ def hidden(actor,now):
 
 
 def hold_stealth(actor,target,retreat,now):
-    if not hidden(actor,now):return False
+    # Joker and Night Wing basic shots keep stealth, so only hold kits that reveal.
+    if actor.info['tank_id'] not in (10000048,10000030) or not hidden(actor,now):return False
     if retreat:return True
     reach=desired_range(actor,now)+60
     if target.get('structure') or target.get('barrier'):reach=int(actor.stats['nFireRange'])

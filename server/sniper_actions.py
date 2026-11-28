@@ -249,7 +249,9 @@ class SniperActions(TankActions):
         if slot not in SLOTS or self.blocked('attack',now) or self.skill_sealed(slot,now) or self.cooldowns[slot]>now:
             return []
         if slot in (0,1) and start==dest:return []
-        packets=self._activity(now);power=self.combat_stat('iAttack',now)
+        # Basic and aimed shots keep concealment; Space shots still reveal.
+        keep=slot==0 and not self.special and self.has_buff(376111,now)
+        packets=[] if keep else self._activity(now);power=self.combat_stat('iAttack',now)
         if slot==0 and self.special:
             index=self.special['index'];skill=SHOTS[index]
             self.cooldowns[0]=now+1250

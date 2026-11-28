@@ -99,7 +99,12 @@ class IchigoActions(TankActions):
 
     def _blade(self,flight,target,now):
         if flight['basic']:
-            targets=[target] if flight['template']==339100 else [t for t in enemies(self,area=True) if math.dist(target.position_at(now),t.position_at(now))<=96]
+            # Bankai splash stops at turrets, boxes and walls: a shot that hits one
+            # of them does not reach the tanks behind it.
+            center=target.position_at(now)
+            targets=[target] if flight['template']==339100 or target.info.get('map_object') else [
+                t for t in enemies(self,area=True) if math.dist(center,t.position_at(now))<=96
+                and (t is target or self.arena.geometry.wall_contact(center,t.position_at(now)) is None)]
             packets=[]
             for t in targets:packets.extend(self.damage(flight['raw'],now,target=t,basic=True)[0])
             return packets

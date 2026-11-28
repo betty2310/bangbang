@@ -1199,10 +1199,11 @@ impl Arena {
         if !cast.is_empty() {
             self.actors[i].pk_safe_until = 0;
             let id = self.actors[i].id;
-            if self.has_buff(id, 358902, now) {
+            // Basic shots (slot 0) keep fog and item stealth.
+            if slot != 0 && self.has_buff(id, 358902, now) {
                 packets.extend(self.remove_buff(i, 358902, now)?);
             }
-            if self.has_buff(id, 30105, now) {
+            if slot != 0 && self.has_buff(id, 30105, now) {
                 packets.extend(self.remove_buff(i, 30105, now)?);
             }
         }

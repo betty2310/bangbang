@@ -1770,9 +1770,10 @@ class TankActions:
                 if cast_packets:self.pk_safe_until=0
                 if cast_packets and self.has_buff(510501,now) and self.buff_versions.get(510501)==stealth_version:
                     packets.extend(break_stealth(self,now))
-                if cast_packets and self.has_buff(358902,now):
+                # Basic and empowered basic shots (slot 0) keep fog and item stealth.
+                if cast_packets and slot and self.has_buff(358902,now):
                     packets.extend(self.remove_buff(358902,now))
-                if cast_packets and self.has_buff(30105,now):
+                if cast_packets and slot and self.has_buff(30105,now):
                     packets.extend(self.remove_buff(30105,now))
                 packets.extend(cast_packets)
             finally:

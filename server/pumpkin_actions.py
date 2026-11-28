@@ -221,7 +221,11 @@ class PumpkinGhost(TankActions):
 
     def on_spawn(self,now):
         self._queue(now+1000,'pumpkin_decay',1);self._queue(now+100,'pumpkin_ai')
-        return self._buff(327122,now)
+        packets=self._buff(327122,now)
+        # A Kamui field holds a ghost from the moment it appears, not from its next tick.
+        for actor in list(self.arena.actors.values()):
+            if getattr(actor,'kamui',None):packets.extend(actor.kamui_hold(self,now))
+        return packets
 
     def commit_hp(self,hp,now,*,critical=False):
         before=self.alive;packets=super().commit_hp(hp,now,critical=critical)

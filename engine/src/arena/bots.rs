@@ -705,8 +705,9 @@ pub(crate) fn perform(arena: &mut Arena, i: usize, slot: u8, dest: Point, target
     let mut packets = cast?;
     if !packets.is_empty() {
         arena.actors[i].pk_safe_until = 0;
+        // Basic shots (slot 0) keep fog and item stealth.
         for buff in [358902, 30105] {
-            if arena.has_buff(id, buff, now) {
+            if slot != 0 && arena.has_buff(id, buff, now) {
                 packets.extend(arena.remove_buff(i, buff, now)?);
             }
         }

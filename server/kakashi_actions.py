@@ -206,6 +206,15 @@ class KakashiActions(BorrowedKits, TankActions):
                     packets.extend(self.damage(cast['power']*D('3.39'),now,target=target,school='energy',pen_snapshot=cast['pen'])[0])
         return packets
 
+    def kamui_hold(self, target, now):
+        """One Kamui field tick on one actor; also used when a summon appears between ticks."""
+        cast = self.kamui
+        if (not cast or not self.alive or self.generation!=cast['generation'] or now>=cast['end'] or not target.alive
+                or not target.is_area_targetable() or math.dist(cast['pos'],target.position_at(now))>192): return []
+        packets = []
+        if not target.cc_immune(now): packets.extend(self._buff(330304,now,target.id,duration=min(300,cast['end']-now)))
+        return packets+self._buff(330305,now,target.id,duration=min(300,cast['end']-now))
+
     def _event(self, now, kind, data):
         if kind=='kakashi_regen':
             if not self.alive or self.generation!=data[0]: return []
@@ -264,10 +273,7 @@ class KakashiActions(BorrowedKits, TankActions):
             if not self.alive or self.generation!=cast['generation']: return self._end_kamui(now,explode=False)
             if now>=cast['end']: return self._end_kamui(now,explode=True)
             packets = []
-            for target in list(self.arena.actors.values()):
-                if not target.alive or not target.is_area_targetable() or math.dist(cast['pos'],target.position_at(now))>192: continue
-                if not target.cc_immune(now): packets.extend(self._buff(330304,now,target.id,duration=min(300,cast['end']-now)))
-                packets.extend(self._buff(330305,now,target.id,duration=min(300,cast['end']-now)))
+            for target in list(self.arena.actors.values()):packets.extend(self.kamui_hold(target,now))
             self._queue(min(now+250,cast['end']),kind,cast)
             return packets
         if kind=='kakashi_heal':

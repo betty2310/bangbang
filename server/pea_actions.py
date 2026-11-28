@@ -262,7 +262,8 @@ class PeaActions(TankActions):
             return []
         if slot==2 and self.mp<10:
             return []
-        packets = self._activity(now)
+        # Basic and Gatling shots keep active photosynthesis stealth.
+        packets = [] if slot==0 and self.photosynthesis else self._activity(now)
         power = self.combat_stat('iEgAtk',now)
         if slot==0:
             gatling = self.gatling

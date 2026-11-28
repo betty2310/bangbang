@@ -177,11 +177,13 @@ class GhostActions(TankActions):
         previous,begin,finish = flight['previous'],flight['begin'],flight['finish']
         start = point_at(flight['start'],flight['end'],(previous-begin)/(finish-begin))
         end = point_at(flight['start'],flight['end'],min(1,(now-begin)/(finish-begin)))
+        # The chain stops at walls, crystals and other map obstacles, like a bullet.
+        wall = self.arena.geometry.wall_contact(start,end)
         hits = []
         for target in self.arena.actors.values():
             if target.alive and target.camp!=self.camp:
                 hit = actor_contact(start,end,target,previous,now,54)
-                if hit is not None:
+                if hit is not None and (wall is None or hit<wall):
                     hits.append((hit,target.id))
         if hits:
             target = self.arena.actors[min(hits)[1]]
@@ -200,6 +202,8 @@ class GhostActions(TankActions):
             packets.extend(self.damage(flight['raw'],now,target=target,school='energy')[0])
             packets.extend(self._buff(312212,now,target.id))
             return packets+[scene(blown_bullets=(struct.pack('<I',flight['id']),))]
+        if wall is not None:
+            return [scene(blown_bullets=(struct.pack('<I',flight['id']),))]
         if now>=finish:
             return [scene(expired_bullets=(struct.pack('<I',flight['id']),))]
         flight['previous'] = now

@@ -76,6 +76,11 @@ class KiritoActions(TankActions):
         self.info['untargetable']=cast['was_untargetable'];self.info['damage_immune']=cast['was_immune']
         packets=[]
         for template in (371306,371401,371302):packets.extend(self.remove_buff(template,now))
+        # The Space silence lasts only while Kirito is gone, also when he dies early.
+        for ident,generation in cast.get('silenced',()):
+            target=self.arena.actors.get(ident)
+            if (target and target.alive and target.generation==generation
+                    and target.buff_sources.get(50349)==self.id):packets.extend(target.remove_buff(50349,now))
         for ident in cast['objects']:packets.extend(self.remove_object(ident,destroyed=True))
         return packets+self.sync_speed(now)
 
@@ -197,8 +202,15 @@ class KiritoActions(TankActions):
             targets=[t for t in enemies(self,area=True) if math.dist(cast['start'],t.position_at(now))<=216]
             packets=[]
             for target in targets:
-                packets.extend(self._hit(target,cast['power']*D('.4')/len(targets),now))
+                # Turrets and bases take 25% of each cut.
+                building=target.info.get('map_turret') or target.info.get('base')
+                packets.extend(self._hit(target,cast['power']*D('.4')/len(targets)*(D('.25') if building else 1),now))
                 for template in (371312,371313,371314):packets.extend(self._buff(template,now,target.id))
+                key=[target.id,target.generation]
+                if key not in cast['silenced'] and not target.info.get('map_object'):
+                    # Generic silence: skills are locked until Kirito returns, basic shots stay free.
+                    cast['silenced'].append(key)
+                    packets.extend(self._buff(50349,now,target.id,duration=cast['end']-now))
             if index<14:self._queue(now+100,kind,cast,index+1)
             if index==14:
                 packets.append(scene(skills=(self._skill_event(371321,cast['start'],cast['dest'],ready=1),)))
@@ -248,6 +260,7 @@ class KiritoActions(TankActions):
             body,correction=prepare_displacement(self,now,interrupt=False)
             self.position,self.motion=body if correction else start,None
             cast=dict(slot=2,start=start,dest=dest if dest!=start and dest!=(0,0) else (start[0]+224,start[1]),power=power,objects=[],
+                      end=now+1500,silenced=[],
                       was_untargetable=self.info.get('untargetable',False),was_immune=self.info.get('damage_immune',False))
             self.vanish=cast;self.info['untargetable']=self.info['damage_immune']=True
             packets.extend(self._buff(371306,now)+self._buff(371302,now,duration=1500))

@@ -211,7 +211,8 @@ class AssassinActions(TankActions):
             if self.projectile_blocked(target,now):
                 return packets+[scene(expired_bullets=(struct.pack('<I',flight['id']),))]
             if flight['template']==322100:
-                packets.extend(self._basic_hit(target,flight['power'],flight['source_generation'],now,critical=flight['proc']))
+                critical=flight.get('context',{}).get('critical',flight['proc'])  # proc: older checkpoints
+                packets.extend(self._basic_hit(target,flight['power'],flight['source_generation'],now,critical=critical))
                 return packets+[scene(blown_bullets=(struct.pack('<I',flight['id']),))]
             packets.extend(self._deal(flight['raw'],target,now,flight['source_generation']))
             packets.extend(self._mark(target,flight['power'],flight['source_generation'],now))
@@ -351,8 +352,10 @@ class AssassinActions(TankActions):
         power = self.combat_stat('iAttack',now)
         if slot==0:
             self.cooldowns[0] = now+self.fire_interval(now)
+            # The critical flag rides in the context, not in proc: proc marks a
+            # secondary shot, and burst (liên đạn) items and guild skills skip those.
             return packets+self.shoot(322100,start,dest,now,power,school='physical',basic=True,power=power,
-                                      proc=self.has_buff(322212,now))
+                                      context=dict(critical=self.has_buff(322212,now)))
         if slot==10:
             self.cooldowns[10] = now+self.skill_cooldown(8000, 10)
             self.ready = dict(slot=10,dest=dest,power=power,generation=self.generation)

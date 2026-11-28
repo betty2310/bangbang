@@ -26,7 +26,8 @@ def _permitted(actor, brain, contact, now, retreat):
     import bot_ai
     tank = actor.info['tank_id']
     if (not actor.alive or actor.blocked('attack', now)
-            or actor.skill_sealed(0, now) or actor.is_untargetable()
+            # Stealth does not stop basic fire; stasis and phase forms still do.
+            or actor.skill_sealed(0, now) or actor.in_stasis() or actor.info.get('damage_immune')
             or actor.cooldowns.get(0, now + 1) > now):
         return False
     # Conservatively leave native charge/channel/forced-motion follow-ups to
@@ -38,8 +39,6 @@ def _permitted(actor, brain, contact, now, retreat):
             or actor.motion and actor.motion_kind != 0 and actor.motion[3] > now):
         return False
     if tank in bot_ai.bot_ai09.TANKS and bot_ai.bot_ai09.hold_stealth(actor, contact, retreat, now):
-        return False
-    if tank in bot_ai.bot_ai12.TANKS and bot_ai.bot_ai12.hold_stealth(actor, retreat, now):
         return False
     if tank in bot_ai.bot_ai18.TANKS and bot_ai.bot_ai18.hold_fog(actor, retreat, now):
         return False

@@ -215,7 +215,10 @@ class SaitamaActions(TankActions):
                 if self.arena.pk and self.arena.pk['finished']:
                     return packets
                 packets.extend(self._buff(377403,now,target.id))
-                if target.alive and not target.cc_immune(now):
+                # An Ichigo whose E step is already under way escapes; R must not cancel it and pull him back.
+                escaping=(target.info['tank_id']==10000064 and not target.info.get('npc_template')
+                          and (getattr(target,'ready',None) or {}).get('slot')==1)
+                if target.alive and not target.cc_immune(now) and not escaping:
                     origin,stopped=prepare_displacement(target,now)
                     packets.extend(stopped)
                     end=aimed(origin,aimed(start,dest,360),120)

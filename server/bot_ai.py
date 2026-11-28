@@ -509,8 +509,9 @@ def _native_perform(arena,actor,slot,dest,target,now):
         packets=actor.cast(slot,actor.position_at(now),dest,target,now)
         if packets:
             actor.pk_safe_until=0
-            if actor.has_buff(358902,now):packets+=actor.remove_buff(358902,now)
-            if actor.has_buff(30105,now):packets+=actor.remove_buff(30105,now)
+            # Same rule as the player path: slot 0 shots keep fog and item stealth.
+            if slot and actor.has_buff(358902,now):packets+=actor.remove_buff(358902,now)
+            if slot and actor.has_buff(30105,now):packets+=actor.remove_buff(30105,now)
         return packets
     finally:arena.damage_context=None;arena.current_slot=None
 
@@ -913,7 +914,6 @@ def _native_combat(arena,actor,brain,seen,nearby,allies,target,dest,retreat,bloc
             if packets:return packets
     if actor.blocked('attack',now):return []
     if tank in bot_ai09.TANKS and bot_ai09.hold_stealth(actor,target,retreat,now):return []
-    if tank in bot_ai12.TANKS and bot_ai12.hold_stealth(actor,retreat,now):return []
     if tank in bot_ai18.TANKS and bot_ai18.hold_fog(actor,retreat,now):return []
     if tank in bot_ai16.TANKS and bot_ai16.hold_flight(actor,retreat,now):return []
     basic_range=(bot_ai20.basic_range(actor,now) if tank in bot_ai20.TANKS else

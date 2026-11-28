@@ -134,7 +134,8 @@ class StrangeActions(TankActions):
 
     def _flight(self, flight, now):
         if flight['template']==357401:
-            return piercing_step(self,flight,now,self._r_hit,pierce=False)
+            # R's path is 36 wide (iWidth): tank radius 36 plus half the path width.
+            return piercing_step(self,flight,now,self._r_hit,pierce=False,contact_radius=54)
         if flight['template']==357411:
             return piercing_step(self,flight,now,self._empowered_hit,pierce=False)
         return super()._flight(flight,now)
