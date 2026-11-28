@@ -64,6 +64,7 @@ pub(crate) static RULES: TankRules = TankRules {
     reject_buff,
     remove_buff,
     flag,
+    resource,
     mp: true,
     resume_cooldown,
     resume_actor,

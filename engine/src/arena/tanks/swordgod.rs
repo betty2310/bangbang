@@ -89,6 +89,7 @@ pub(crate) static RULES: TankRules = TankRules {
     speed,
     cleanse,
     flag,
+    resource: resource_now,
     mp: true,
     charge_slots: &[1],
     resume_actor,
@@ -161,6 +162,12 @@ fn resource(arena: &mut Arena, i: usize, delta: i64, now: Ms) -> R<Vec<Out>> {
         return Ok(Vec::new());
     }
     Ok(vec![mp_packet(arena.actors[i].id, mp)?])
+}
+
+/// `_resource(delta)` without `now` (Medusa drains it): `now` is the clock.
+fn resource_now(arena: &mut Arena, i: usize, delta: i64) -> R<Vec<Out>> {
+    let now = arena.clock();
+    resource(arena, i, delta, now)
 }
 
 fn on_spawn(arena: &mut Arena, i: usize, now: Ms) -> R<Vec<Out>> {
