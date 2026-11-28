@@ -76,7 +76,7 @@ fn desired_range(arena: &Arena, i: usize, _: Ms) -> R<f64> {
 }
 
 /// `friends(actor, now, radius)`: the tanks of the camp near the actor, with the actor.
-fn friends(arena: &Arena, i: usize, now: Ms, radius: f64) -> R<Vec<usize>> {
+pub(super) fn friends(arena: &Arena, i: usize, now: Ms, radius: f64) -> R<Vec<usize>> {
     let pos = arena.position_at(i, now);
     let camp = arena.actors[i].camp;
     let mut found = Vec::new();
@@ -100,7 +100,7 @@ fn threats(pos: Point, seen: &[&Observation], radius: f64) -> i64 {
 }
 
 /// `controlled(actor, now)`.
-fn controlled(arena: &Arena, j: usize, now: Ms) -> R<bool> {
+pub(super) fn controlled(arena: &Arena, j: usize, now: Ms) -> R<bool> {
     Ok(arena.buff_types(j, now)?.iter().any(|kind| matches!(kind, 30 | 35 | 36 | 62 | 66)))
 }
 
