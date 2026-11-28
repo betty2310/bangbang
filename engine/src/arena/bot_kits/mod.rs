@@ -12,6 +12,8 @@
 
 #![allow(dead_code)] // The API is for the kits; not each kit uses each function.
 
+pub(crate) mod ai01;
+
 use crate::geometry::{dist, Point};
 
 use super::bots::{perform, Brain, Observation};
@@ -307,7 +309,7 @@ pub(crate) const DEFAULT: BotKit = BotKit {
 };
 
 /// The kits of the engine.
-pub(crate) static ALL: &[&BotKit] = &[];
+pub(crate) static ALL: &[&BotKit] = &[&ai01::KIT];
 
 /// The bot rules of a tank.
 pub(crate) fn kit_for(tank_id: i64) -> &'static BotKit {

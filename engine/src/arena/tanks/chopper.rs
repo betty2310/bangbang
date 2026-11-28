@@ -90,7 +90,7 @@ fn init(_: &Arena, actor: &mut super::super::Actor, _: Ms) -> R<()> {
     Ok(())
 }
 
-fn state(arena: &Arena, i: usize) -> R<&Chopper> {
+pub(crate) fn state(arena: &Arena, i: usize) -> R<&Chopper> {
     arena.actors[i].state::<Chopper>()
 }
 
