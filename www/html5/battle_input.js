@@ -431,6 +431,17 @@ export class BattleInput {
     return true;
   }
 
+  /** Presentation only: the actor that a target skill in `slot` would pick at
+   * the current aim, with the same pick and validity rules as the cast. */
+  previewTarget(slot, now = this.now()) {
+    const current = this.current(now);
+    const entry = current?.state.skills?.[String(current.self.objectId)]?.[String(slot)];
+    const skill = current?.geometry.skillCatalog?.[String(entry?.skillId)];
+    if (!skill || !this.aim || selectionMode(skill, entry.skillId) !== 'selected') return null;
+    const target = this.pickTarget(skill, current, now);
+    return target && this.targetAllowed(target, current, now, Number(skill.iSelectLimit) || 0) ? target : null;
+  }
+
   showRangeFeedback(slot, entry, now) {
     const skill = this.getGeometry()?.skillCatalog?.[String(entry?.skillId)];
     if (slot && ALLOWED_SLOTS.has(slot) && entry && Number(skill?.iRange) > 0 && Number.isFinite(now)) {

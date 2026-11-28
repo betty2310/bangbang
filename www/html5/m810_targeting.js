@@ -44,11 +44,16 @@ export function nativeSkillPreview(skill,from,to) {
   const param=Number(skill.iSRangeParam)||0,range=Number(skill.iRange)+(type===2?36:0);
   const dx=to.x-from.x,dy=to.y-from.y,distance=Math.hypot(dx,dy),heading=Math.atan2(dy,dx);
   const result={from,to,range,maxRing:distance>range,shape:null,heading};
+  // A target skill picks the tank nearest the aim within iSelectRange+36
+  // (BattleInput.pickTarget); the caller adds the picked tank.
+  if(target===3){result.shape={kind:'target',radius:radius+36};return result;}
   if(![0,1,10,11].includes(target))return result;
   if(type===0&&target===0)result.shape={kind:'circle',radius};
-  // A range-limited point skill lands its iSelectRange area on the aimed
-  // point (Transformer E/Space, grenades, traps), so preview it there.
-  else if(type===0&&target===1&&radius>0&&Number(skill.iRangeLimit)===1)
+  // A point skill lands its iSelectRange area on the aimed point. Skills
+  // without iRangeLimit (Tư Mã Ý E, Doraemon Space, Magneto E, ...) do too:
+  // the server clamps or rejects a point past iRange, and normal cast clamps
+  // the aim before this preview (Transformer E/Space, grenades, traps).
+  else if(type===0&&target===1&&radius>0)
     result.shape={kind:'circle',radius,x:to.x-from.x,y:to.y-from.y};
   else if(type===1||type===3||type===5)result.shape=lineShape(skill,type,range,radius,param,distance,from,heading);
   else if(type===2)result.shape={kind:'sector',radius,angle:param,rotation:heading-Math.PI/2};
@@ -100,6 +105,28 @@ function drawRangeRing(c,range,atEdge,now) {
   c.restore();
 }
 
+/** The small pick circle at the cursor, and a lock ring on the tank that a
+ * target skill will hit. The lock ring is red when that tank is out of range. */
+function drawTargetPick(c,aim,radius,target,outOfRange,now) {
+  const full=Math.PI*2,turn=(now/3000)%1*full;
+  c.save();
+  c.strokeStyle='rgba(2,240,255,.7)';c.lineWidth=1.5;c.setLineDash([6,5]);c.lineDashOffset=-turn*6;
+  c.beginPath();c.arc(aim.x,aim.y,radius,0,full);c.stroke();c.setLineDash([]);
+  if(target){
+    const color=outOfRange?'rgba(255,40,40,.95)':'rgba(10,218,238,.95)',ring=48;
+    c.translate(target.x,target.y);
+    c.fillStyle=outOfRange?'rgba(255,40,40,.12)':'rgba(2,240,255,.14)';c.beginPath();c.arc(0,0,ring,0,full);c.fill();
+    c.shadowColor=color;c.shadowBlur=8;c.strokeStyle=color;c.lineWidth=2.5;
+    c.beginPath();c.arc(0,0,ring,0,full);c.stroke();c.shadowBlur=0;
+    // Four turning brackets just outside the ring read as "locked on".
+    c.lineWidth=3;c.beginPath();
+    for(let i=0;i<4;i++){const a=turn+i*Math.PI/2;c.moveTo(Math.cos(a-.3)*(ring+8),Math.sin(a-.3)*(ring+8));
+      c.arc(0,0,ring+8,a-.3,a+.3);}
+    c.stroke();
+  }
+  c.restore();
+}
+
 export function drawNativeTargeting(view,state,now) {
   const input=view.input.snapshot(),self=state.actors[String(state.selfObjectId)];
   if(!self||self.dead||self.removed||self.hp<=0||state.result)return;
@@ -134,7 +161,14 @@ export function drawNativeTargeting(view,state,now) {
   // A circle placed on the aim point always shows how far it can go.
   const placed=shape?.kind==='circle'&&shape.x!==undefined;
   const reach=Math.hypot(value.to.x-value.from.x,value.to.y-value.from.y);
-  if(placed)drawRangeRing(c,value.range,reach>=value.range-RANGE_EDGE_MARGIN-1,now);
+  if(shape?.kind==='target'&&!hover){
+    const picked=view.input.previewTarget?.(slot),at=picked&&visualPosition(picked,now);
+    const target=at&&{x:at.x-value.from.x,y:at.y-value.from.y};
+    const far=!!target&&Math.hypot(target.x,target.y)>value.range;
+    drawRangeRing(c,value.range,far,now);
+    drawTargetPick(c,{x:value.to.x-value.from.x,y:value.to.y-value.from.y},shape.radius,target,far,now);
+  }
+  else if(placed)drawRangeRing(c,value.range,reach>=value.range-RANGE_EDGE_MARGIN-1,now);
   else if(warning||hover||value.maxRing){c.strokeStyle=warning?'#ff0000':'#02f0ff';c.lineWidth=2;c.beginPath();c.arc(0,0,value.range,0,Math.PI*2);c.stroke();}
   // Same cyan as the line (select_arrow/select_rect) and cone previews, so
   // every skill area reads alike. Red stays reserved for the out-of-range ring.
