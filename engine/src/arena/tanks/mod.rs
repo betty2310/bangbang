@@ -22,9 +22,12 @@ use crate::geometry::Point;
 
 use super::{Actor, Arena, AttackKey, Flight, Id, Ms, Out, R};
 
+pub(crate) mod athena;
+pub(crate) mod baymax;
 pub(crate) mod captain;
 pub(crate) mod chopper;
 pub(crate) mod common;
+pub(crate) mod groot;
 pub(crate) mod gundam;
 pub(crate) mod ironman;
 pub(crate) mod legolas;
@@ -537,6 +540,9 @@ pub(crate) static ALL: &[&TankRules] = &[
     &teddy::RULES,
     &legolas::RULES,
     &thachsanh::RULES,
+    &athena::RULES,
+    &groot::RULES,
+    &baymax::RULES,
 ];
 
 /// The kit of a tank, or `None` when the engine does not have it.
