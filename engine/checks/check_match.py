@@ -42,7 +42,7 @@ GEN_BOTS_4 = '--policy legacy --tanks ' + ','.join([MERMAID, CAPTAIN, QUAN_VU, I
 PANDA, CHOPPER, TEDDY, LEGOLAS, THACH_SANH = '10000003', '10000029', '10000032', '10000041', '10000063'
 K01_PLAYERS = ','.join([THACH_SANH, LEGOLAS, TEDDY, GUNDAM, GUNDAM, PANDA, CHOPPER, LEGOLAS, GUNDAM, GUNDAM])
 K01_PLAYERS_4 = ','.join([LEGOLAS, THACH_SANH, GUNDAM, GUNDAM, GUNDAM, GUNDAM, CHOPPER, GUNDAM, GUNDAM, GUNDAM])
-K01_BOTS = '--policy legacy --tanks ' + ','.join([THACH_SANH, LEGOLAS, TEDDY, CHOPPER, PANDA] * 2)
+K01_BOTS = '--policy legacy --tanks ' + ','.join([PANDA, CHOPPER, TEDDY, LEGOLAS, THACH_SANH] * 2)
 K01_BOTS_4 = '--policy legacy --tanks ' + ','.join([CHOPPER, PANDA, LEGOLAS, THACH_SANH, TEDDY] * 2)
 # (name, engine that must run the room, options of record_match.py)
 CASES = (
@@ -83,8 +83,9 @@ CASES = (
     # The pause comes when the Legolas prepares its R, with a Gundam.
     ('k01_players_map4_crystals', 'rust', f'--bots 0 --humans 4 --player-tanks --tanks {K01_PLAYERS_4} --map 4 '
      '--inputs 1 --seed c8 --meet 100 --skill-targets --attack .8 --crystals --pause 181 --seconds 80'),
-    ('k01_bots_map34', 'rust', f'{K01_BOTS} --map 34 --inputs 2 --seed c3 --difficulty hard,nightmare --meet 150 '
-     '--skill-targets --seconds 110'),
+    # A bot Thach Sanh uses its Space on an obstacle (line 365) and its R under a stun.
+    ('k01_bots_map34', 'rust', f'{K01_BOTS} --map 34 --inputs 3 --seed c1 --difficulty hard,nightmare '
+     '--skill-targets --seconds 96'),
     # The pause comes when a bot Panda prepares its Space on a target.
     ('k01_bots_map4', 'rust', f'{K01_BOTS_4} --map 4 --inputs 2 --seed c4 --humans 2 --player-tanks '
      '--difficulty nightmare,normal --skill-targets --crystals --pause 1064 --seconds 110'),
