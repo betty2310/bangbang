@@ -1,0 +1,79 @@
+/* Tank search (garage + battle selection) and the garage main-tank action.
+   Palette from the native panels: navy fields, cyan edges, orange active tab,
+   white bold text with a soft outline. */
+
+/* Outlined game text: stroke under the fill keeps letters crisp at any size. */
+.m81339-segment, .m81339-primary-button span, .m81339-primary-state span {
+  paint-order:stroke fill; -webkit-text-stroke:3px var(--m81339-ink,#0b3a63); }
+
+/* --- Search field ------------------------------------------------------ */
+.m81339-search-field { position:relative; display:flex; align-items:center; box-sizing:border-box; min-width:0;
+  height:100%; padding:0 4px 0 8px; gap:5px; border:2px solid #7fd3ff; border-radius:16px; background:#0b3a63;
+  box-shadow:inset 0 2px 4px rgba(0,0,0,.5),0 1px 0 rgba(255,255,255,.35); cursor:text; }
+.m81339-search-field:focus-within { border-color:#ffe14d; box-shadow:inset 0 2px 4px rgba(0,0,0,.5),0 0 6px rgba(255,225,77,.8); }
+.m81339-search-field input { flex:1; min-width:0; height:100%; margin:0; padding:0; border:0; outline:none; background:transparent;
+  box-shadow:none; color:#fff; font:bold 13px Tahoma,sans-serif; }
+/* The field shows focus on its rounded frame, not on the bare input. */
+.m8-shell .m81339-search-field input:focus-visible { outline:none; }
+.m81339-search-field input::placeholder { color:#8fb9d8; font-weight:normal; }
+.m81339-search-field svg { flex:none; fill:none; stroke-linecap:round; stroke-linejoin:round; }
+.m81339-icon-search { width:16px; height:16px; stroke:#9fd8ff; stroke-width:2.4; }
+.m81339-search-field:focus-within .m81339-icon-search { stroke:#ffe14d; }
+.m81339-search-clear { flex:none; display:grid; place-items:center; width:20px; height:20px; min-width:0; min-height:0; padding:0;
+  border:0; border-radius:50%; background:#2b6e9f; box-shadow:none; cursor:pointer; }
+.m81339-search-clear:hover { background:#3f8cc4; }
+.m81339-search-clear:focus-visible { outline:2px solid #ffe14d; }
+.m81339-icon-clear { width:12px; height:12px; stroke:#fff; stroke-width:2.6; }
+.m81339-search-field:has(input:placeholder-shown) .m81339-search-clear { display:none; }
+
+/* --- Garage filter row: category segments + search -------------------- */
+.m81339-filter-bar { display:flex; align-items:stretch; gap:6px; }
+.m81339-segments { flex:none; display:flex; gap:2px; padding:2px; box-sizing:border-box; border:2px solid #7fd3ff; border-radius:16px;
+  background:#0b3a63; box-shadow:inset 0 2px 4px rgba(0,0,0,.5),0 1px 0 rgba(255,255,255,.35); }
+.m8-garage .m81339-segment { min-width:0; min-height:0; padding:0 8px; border:0; border-radius:12px; background:transparent;
+  box-shadow:none; color:#cfe9fb; --m81339-ink:#0b3a63; font:bold 12px/1 Tahoma,sans-serif; letter-spacing:.3px; white-space:nowrap; cursor:pointer; }
+.m8-garage .m81339-segment:hover:not(.active) { background:rgba(127,211,255,.18); color:#fff; }
+.m8-garage .m81339-segment.active { color:#fff; --m81339-ink:#a5370a; background:linear-gradient(#ffc45a,#f7861c 55%,#e4610d);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 1px 2px rgba(0,0,0,.35); }
+.m8-garage .m81339-segment:focus-visible { outline:2px solid #ffe14d; outline-offset:-2px; }
+
+/* --- Results ------------------------------------------------------------ */
+/* Name that matched a search, on a result cell. Skin matches use the purple skin color. */
+.m81339-search-caption { position:absolute; z-index:3; box-sizing:border-box; padding:1px 5px; border-radius:8px;
+  background:rgba(4,40,74,.9); border:1px solid #7fd3ff; color:#fff; font:bold 11px/13px Tahoma,sans-serif;
+  text-align:center; overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; pointer-events:none;
+  box-shadow:0 1px 3px rgba(0,0,0,.4); }
+.m81339-search-caption.skin { border-color:#e7a6ff; color:#ffe1ff; background:rgba(70,18,96,.92); }
+.m8-select-tank>.m81339-search-caption { left:3px; right:3px; bottom:3px; }
+
+.m81339-search-empty { position:absolute; left:0; right:0; top:110px; margin:0; padding:0 30px; text-align:center; white-space:pre-line;
+  color:#fff; font:bold 16px/1.5 Tahoma,sans-serif; text-shadow:0 1px 3px #00395d; pointer-events:none; }
+.m81339-search-empty:empty { display:none; }
+.m81339-list-empty { display:flex; flex-direction:column; align-items:center; gap:8px; text-align:center; color:#fff;
+  font:bold 15px/1.4 Tahoma,sans-serif; text-shadow:0 1px 3px #00395d; }
+.m81339-list-empty p { margin:0; }
+.m81339-list-empty small { color:#bfe0f5; font-size:12px; font-weight:normal; }
+.m8-garage .m81339-link-button { min-height:0; padding:6px 14px; border:2px solid #fff; border-radius:14px;
+  background:linear-gradient(#4fb3ec,#1b6fb3); box-shadow:0 2px 4px rgba(0,30,60,.5); color:#fff;
+  font:bold 13px Tahoma,sans-serif; text-shadow:0 1px 2px #0b3a63; cursor:pointer; }
+
+/* --- Main tank action --------------------------------------------------- */
+.m8-garage .m81339-primary-button { display:flex; align-items:center; justify-content:center; gap:6px; box-sizing:border-box;
+  min-width:0; min-height:0; padding:0 0 3px; border:0; border-radius:19px; background:transparent center/100% 100% no-repeat;
+  box-shadow:none; color:#fff; --m81339-ink:#a5370a; font:bold 16px/1 Tahoma,sans-serif; letter-spacing:.3px; white-space:nowrap;
+  cursor:pointer; animation:m81339-primary-glow 1.8s ease-in-out infinite; }
+.m8-garage .m81339-primary-button:hover:not(:disabled) { filter:brightness(1.08) drop-shadow(0 0 8px #ffd35a); }
+.m8-garage .m81339-primary-button:active:not(:disabled) { transform:translateY(1px); }
+.m8-garage .m81339-primary-button:disabled { cursor:default; animation:none; --m81339-ink:#5d6670; }
+.m8-garage .m81339-primary-button:focus-visible { outline:2px solid #fff; outline-offset:2px; }
+.m81339-icon-star { width:21px; height:21px; fill:#fff36b; stroke:#a5370a; stroke-width:1.8; stroke-linejoin:round; }
+.m8-garage .m81339-primary-button:disabled .m81339-icon-star { fill:#e6e9ec; stroke:#5d6670; }
+@keyframes m81339-primary-glow { 0%,100% { filter:drop-shadow(0 0 2px rgba(255,214,90,.45)); } 50% { filter:drop-shadow(0 0 8px rgba(255,211,90,.95)); } }
+@media (prefers-reduced-motion:reduce) { .m8-garage .m81339-primary-button { animation:none; filter:drop-shadow(0 0 5px #ffd35a); } }
+
+.m81339-primary-state { display:flex; align-items:center; justify-content:center; gap:6px; box-sizing:border-box;
+  border:2px solid #fff; border-radius:19px; background:linear-gradient(#8fea6c,#2fae32 55%,#1d7f22);
+  color:#fff; --m81339-ink:#17641a; font:bold 15px/1 Tahoma,sans-serif; letter-spacing:.3px; white-space:nowrap;
+  box-shadow:0 2px 5px rgba(0,30,60,.55),inset 0 2px 0 rgba(255,255,255,.45); }
+.m81339-icon-check { width:18px; height:18px; fill:none; stroke:#fff; stroke-width:3.2; stroke-linecap:round; stroke-linejoin:round;
+  filter:drop-shadow(0 1px 0 #17641a); }

@@ -11,6 +11,10 @@ export const GARAGE_WIZARD_TABS = Object.freeze([
 const STATS = [['iHp','HP'],['iAttack','Công vật lý'],['iEgAtk','Công năng lượng'],
   ['iArmor','Giáp'],['iEgArmor','Kháng năng lượng'],['iCentesis','Xuyên giáp'],
   ['iEgCtsis','Xuyên năng lượng'],['iSpeed','Tốc độ'],['nFireRange','Tầm bắn']];
+// Same three groups as the garage DPS / TANK / HỖ TRỢ tabs (M8Garage GROUP).
+const ROLE_CLASSES = Object.freeze({1:['DPS','dps'],2:['TANK','tank'],3:['HỖ TRỢ','support'],4:['TANK','tank'],5:['DPS','dps'],6:['DPS','dps']});
+const DIFFICULTY_WORDS = Object.freeze({1:['Dễ','easy'],2:['Trung bình','normal'],3:['Khó','hard']});
+const RADAR_SHIFT = 12;
 export function wizardTab(value) { return GARAGE_WIZARD_TABS.some(t=>t[0]===value)?value:'summary'; }
 // Native TextTool color wildcards become text spans, never executable HTML.
 export function wizardTextRuns(value, rich = true) {
@@ -32,7 +36,7 @@ export function garageWizardData(catalog,tank,stats,wizardTank) {
   const rows=STATS.map(([key,label])=>({key,label,value:typeof stats?.[key]==='number'&&Number.isFinite(stats[key])?stats[key]:null}));
   const interval=stats?.iFireInterv;
   rows.push({key:'fireRate',label:'Tốc độ bắn / phút',value:typeof interval==='number'&&interval>0&&Number.isFinite(interval)?Math.floor(60000/interval):null});
-  return {tankId:tank.tankId,role:local(wizardTank?.nativeRole??base.nativeRole),description:base.description||local(base.nativeDescription),
+  return {tankId:tank.tankId,role:local(wizardTank?.nativeRole||base.nativeRole),roleClass:ROLE_CLASSES[base.classification]||null,description:base.description||local(base.nativeDescription),
     story:local(base.nativeStory),tips:local(base.nativeTips),
     difficulty:Number.isInteger(wizardTank?.difficulty)&&wizardTank.difficulty>=0?wizardTank.difficulty:null,
     radar:radarPoints(wizardTank?.radarRatios),rows};
@@ -100,11 +104,18 @@ export function renderGarageWizard({host,catalog,assets,tank,stats,tab,onTab,sta
   } else if(selected==='summary') {
     content.hidden=true;
     const art=(key,x,y)=>{const asset=get(key);if(asset)panel.append(position(assetImage(asset,''),x,y,asset.width,asset.height));};
-    art('lbl_pos_t',26,45);art('lbl_star_dec_t',26,75);
-    art('cut_line',33,71);art('cut_line',33,100);art('lbl_attr_t',124,104);
-    const role=element('div',data.role,'m81-wizard-role');position(role,116,45,160,24);panel.append(role);
+    // Role and difficulty rows are taller than native so the role reads at a glance.
+    art('lbl_pos_t',26,45);art('lbl_star_dec_t',26,97);
+    art('cut_line',33,93);art('cut_line',33,121);art('lbl_attr_t',124,124);
+    if(data.roleClass){
+      const badge=element('div',data.roleClass[0],`m81-wizard-role-class ${data.roleClass[1]}`);
+      badge.dataset.testid='garage-role-class';Object.assign(badge.style,{position:'absolute',left:'108px',top:'39px'});panel.append(badge);
+    }
+    const role=element('div',data.role,'m81-wizard-role');position(role,26,70,250,22);role.title=data.role;
+    role.setAttribute('aria-label',`Vị trí: ${data.roleClass?.[0]||''} · ${data.role}`);panel.append(role);
     const difficulty=element('div',null,'m81-wizard-difficulty');
-    difficulty.setAttribute('aria-label',`Độ khó: ${data.difficulty??'chưa có dữ liệu'}`);position(difficulty,117,75,82,24);
+    const word=DIFFICULTY_WORDS[data.difficulty];
+    difficulty.setAttribute('aria-label',`Độ khó: ${word?.[0]??data.difficulty??'chưa có dữ liệu'}`);position(difficulty,117,97,82,24);
     // QuestDifferStarFrame.TANK_DEC: three background stars at(-1,-2),
     // (27,-2),(55,-2), with the original lit glyph at(0,0),(28,0),(56,0).
     const starBackground=assets.get('garage.questStarBackground'),star=assets.get('garage.questStar');
@@ -113,14 +124,15 @@ export function renderGarageWizard({host,catalog,assets,tank,stats,tab,onTab,sta
       if(data.difficulty>index&&star)difficulty.append(position(assetImage(star,''),index*28,0,star.width,star.height));
     }
     panel.append(difficulty);
+    if(word)panel.append(position(element('div',word[0],`m81-wizard-difficulty-word ${word[1]}`),202,98,80,22));
     if(data.radar) {
-      art('img_r_bg',76,158);
-      [[128,138],[210,180],[210,268],[128,314],[43,268],[43,180]].forEach(([x,y],i)=>art(`lbl_r${i+1}_t`,x,y));
+      art('img_r_bg',76,158+RADAR_SHIFT);
+      [[128,138],[210,180],[210,268],[128,314],[43,268],[43,180]].forEach(([x,y],i)=>art(`lbl_r${i+1}_t`,x,y+RADAR_SHIFT));
       const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
       svg.setAttribute('viewBox','0 0 286 348');svg.setAttribute('aria-label','Biểu đồ thuộc tính gốc');svg.setAttribute('role','img');
       position(svg,0,0,286,348);svg.style.pointerEvents='none';
       const shape=document.createElementNS('http://www.w3.org/2000/svg','polygon');
-      shape.setAttribute('points',data.radar.map(p=>`${p.x},${p.y}`).join(' '));
+      shape.setAttribute('points',data.radar.map(p=>`${p.x},${p.y+RADAR_SHIFT}`).join(' '));
       shape.setAttribute('fill','#00ff00');shape.setAttribute('fill-opacity','0.4');shape.setAttribute('stroke','#00ff00');shape.setAttribute('stroke-width','1');
       svg.append(shape);panel.append(svg);
     } else panel.append(position(element('p','Chưa có dữ liệu biểu đồ thuộc tính.','m81-wizard-unavailable'),10,138,266,60));

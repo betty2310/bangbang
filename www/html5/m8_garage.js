@@ -7,6 +7,7 @@ import {bindNativeSkillTooltip,nativeSkinGallery,SKIN_QUALITIES,SKIN_COLORS,
  * by instance UUID and renders only acknowledged meta state. Combat is untouched.
  */
 import { element, actionButton, assetImage, nativeText, numberText, note } from './m8_ui_helpers.js';
+import {searchTanks,searchCaption,createSearchField,actionIcon} from './m81339_tank_search.js';
 import { inventoryCount } from './m8_meta_state.js';
 import {M88TankLevelEffect,acknowledgedTankAdvance,prepareTankLevelEffect} from './m88_tank_level_fx.js';
 import {renderHaloDialog} from './m812_halos.js';
@@ -14,6 +15,7 @@ import {TANK_SKIN_CLOSE_LAYOUT as SKIN_CLOSE} from './m81330_room_layout.js';
 
 const GROUP = { 1: 'attack', 2: 'panzer', 3: 'assist', 4: 'panzer', 5: 'attack', 6: 'attack' };
 const GROUPS = [['all', 'Tất cả'], ['attack', 'Tấn công'], ['panzer', 'Phòng thủ'], ['assist', 'Hỗ trợ']];
+const GROUP_SHORT = { all: 'ALL', attack: 'DPS', panzer: 'TANK', assist: 'HỖ TRỢ' };
 const STATS = [['iHp', 'HP'], ['iAttack', 'Công vật lý'], ['iEgAtk', 'Công năng lượng'],
   ['iArmor', 'Giáp'], ['iEgArmor', 'Kháng năng lượng'], ['iCentesis', 'Xuyên giáp'],
   ['iEgCtsis', 'Xuyên năng lượng'], ['iSpeed', 'Tốc độ']];
@@ -135,7 +137,7 @@ export class M8Garage {
     this.run = run || ((task) => task());
     this.onClose=onClose||(()=>{});
     this.onLevelUp=onLevelUp;
-    this.selectedUuid = null; this.group = 'all'; this.page = 0;
+    this.selectedUuid = null; this.group = 'all'; this.page = 0; this.query = '';
     this.pending = false; this.status = ''; this.dialog = null; this.portraits = new Map(); this.disposed = false;
     this.tooltipCleanups = [];
     this.epoch=0;this.connectionGeneration=client.generation;this.levelEffect=null;
@@ -256,6 +258,7 @@ export class M8Garage {
   render() {
     if (this.disposed || !this.snapshot?.meta) return;
     const focusId=this.host.contains(document.activeElement)?document.activeElement?.dataset?.testid:null;
+    const caret=focusId==='garage-search'?[document.activeElement.selectionStart,document.activeElement.selectionEnd]:null;
     for(const dispose of this.tooltipCleanups)dispose();this.tooltipCleanups=[];
     // AvatarLite keeps the loaded MovieClip when its path has not changed.
     // Reuse portrait DOM across state/UI refreshes to retain the native clock.
@@ -309,27 +312,35 @@ export class M8Garage {
     else if(!skinPanel&&!focusNode&&focusId==='garage-dialog-close')
       focusNode=controls.find(node=>node.dataset.testid==='garage-skins-open');
     focusNode?.focus({preventScroll:true});
+    if(caret&&focusNode?.dataset.testid==='garage-search')focusNode.setSelectionRange(...caret);
+  }
+
+  // One filter row: category segments and an always-visible search. The
+  // native row has four 72px art tabs, which leaves no room for a search box.
+  renderFilterBar(stage) {
+    const bar = positioned(element('div', null, 'm81339-filter-bar'), 12, 42, 350, 34);
+    const segments = element('div', null, 'm81339-segments');
+    segments.setAttribute('role', 'group'); segments.setAttribute('aria-label', 'Loại tank');
+    GROUPS.forEach(([key, label]) => {
+      const button = actionButton(GROUP_SHORT[key], () => { this.group = key; this.page = 0; this.render(); },
+        { title: label, testId: `garage-group-${key}`, className: `m81339-segment${this.group === key ? ' active' : ''}` });
+      button.setAttribute('aria-label', label); button.setAttribute('aria-pressed', String(this.group === key));
+      segments.append(button);
+    });
+    const search = createSearchField({ value: this.query, placeholder: 'Tank, skin…', testId: 'garage-search',
+      onChange: (text) => { this.query = text; this.page = 0; this.render(); } });
+    bar.append(segments, search.root); stage.append(bar);
   }
 
   renderList(stage) {
-    GROUPS.forEach(([key, label], index) => {
-      const chosen = this.group === key;
-      const button = this.nativeButton(`garage.${key}${chosen ? 'Active' : ''}`, label,
-        () => { this.group = key; this.page = 0; this.render(); });
-      button.setAttribute('aria-pressed', String(chosen));
-      Object.assign(button.style, { width: '72px', height: '35px' });
-      const labelAsset = this.ui(`garage.${key}${chosen ? 'Active' : ''}`);
-      if (labelAsset && button.firstElementChild) positioned(button.firstElementChild,
-        (72 - labelAsset.width) / 2, (35 - labelAsset.height) / 2, labelAsset.width, labelAsset.height);
-      const background = this.ui(chosen ? 'garage.categoryActiveBackground' : 'garage.categoryBackground');
-      if (background) button.style.background = `url("${background.url}") center/72px 35px no-repeat`;
-      stage.append(positioned(button, 18 + index * 70, 42, 72, 35));
-    });
-    const tanks = this.snapshot.meta.tanks.filter((tank) => {
+    this.renderFilterBar(stage);
+    const searching = !!this.query.trim();
+    const sorted = this.snapshot.meta.tanks.filter((tank) => {
       const base = this.catalog.tanks?.[tank.tankId];
       return this.group === 'all' || GROUP[base?.classification] === this.group;
     }).sort((a, b) => (this.catalog.tanks?.[a.tankId]?.sortValue ?? 0) - (this.catalog.tanks?.[b.tankId]?.sortValue ?? 0)
       || a.tankId - b.tankId || a.uuid.localeCompare(b.uuid));
+    const tanks = searching ? searchTanks(sorted, this.catalog, this.query) : sorted;
     const cells = (this.assets.ui.layouts?.garage?.descriptors || []).filter((d) => /^frmTankCell\d+$/.test(d.id || ''));
     const pageSize = cells.length || 13;
     const pages = Math.max(1, Math.ceil(tanks.length / pageSize));
@@ -341,7 +352,8 @@ export class M8Garage {
       const selected = tank.uuid === this.selectedUuid;
       const button = actionButton('', () => { this.selectedUuid = tank.uuid; this.dialog = null; this.status = ''; this.render(); },
         { title: `${this.name(tank)} · Cấp ${tank.level} · Cường hóa ${tank.strengthenLevel}`, testId: `garage-tank-${tank.tankId}`, className: 'm8-garage-cell' });
-      button.setAttribute('aria-label', `${this.name(tank)}, cấp ${tank.level}${tank.selected ? ', đang xuất chiến' : ''}`);
+      const match = tank.searchMatch?.name ? tank.searchMatch : null;
+      button.setAttribute('aria-label', `${this.name(tank)}, cấp ${tank.level}${tank.selected ? ', đang xuất chiến' : ''}${match?.kind === 'skin' ? `, khớp skin ${match.name}` : ''}`);
       button.setAttribute('aria-pressed', String(selected));
       Object.assign(button.style, { padding: '0', border: '0', background: 'transparent' });
       // Current TankCellFrame is104×117 with a 200px AvatarView scaled.5 at(4,5).
@@ -355,6 +367,7 @@ export class M8Garage {
       const level=textBlock(String(tank.level),32,87,40,{fontSize:'14px',textAlign:'center',color:'#fdf83a',fontWeight:'700',
         fontFamily:'Tahoma,sans-serif',height:'24px',lineHeight:'20px',textShadow:'0 0 2px #0f578d,0 0 2px #0f578d,0 0 2px #0f578d'});
       level.classList.add('m85-tank-cell-level');button.append(level);
+      if(match)button.append(positioned(searchCaption(match),0,54,104));
       if(tank.selected)onBattlePosition=position;
       stage.append(positioned(button, position.x, position.y, 104, 117));
       if(selected)selectedPosition=position;
@@ -362,11 +375,23 @@ export class M8Garage {
     // TankGarageFrame places selection over the cell grid, then the battle mark.
     if(selectedPosition)stage.append(positioned(this.movie('garage.cellSelection','m83-garage-selection'),selectedPosition.x,selectedPosition.y,104,117));
     if(onBattlePosition)stage.append(positioned(this.image('garage.onBattleLabel','Đang xuất chiến'),onBattlePosition.x+22,onBattlePosition.y+1));
-    if (!tanks.length) stage.append(textBlock('Không tìm thấy tank phù hợp.', 25, 130, 260));
+    if (!tanks.length) this.renderEmptyList(stage, searching);
     this.pagingState ||= {};
     this.pager=renderNativePaging({assets:this.assets,page:this.page,total:pages,state:this.pagingState,
       onPage:page=>{this.page=page;this.render();}});
     stage.append(this.pager);
+  }
+
+  renderEmptyList(stage, searching) {
+    const query = this.query.trim();
+    const box = positioned(element('div', null, 'm81339-list-empty'), 24, 150, 300);
+    if (!searching) { box.textContent = 'Không tìm thấy tank phù hợp.'; stage.append(box); return; }
+    const elsewhere = this.group === 'all' ? 0 : searchTanks(this.snapshot.meta.tanks, this.catalog, query).length;
+    box.append(element('p', elsewhere ? `Mục ${GROUP_SHORT[this.group]} không có “${query}”.` : `Không có tank hoặc skin nào khớp “${query}”.`));
+    if (elsewhere) box.append(actionButton(`Xem ${elsewhere} kết quả ở ALL`, () => { this.group = 'all'; this.page = 0; this.render(); },
+      { testId: 'garage-search-all', className: 'm81339-link-button' }));
+    else box.append(element('small', 'Thử ít chữ hơn, ví dụ “mua dong”.'));
+    stage.append(box);
   }
 
   renderTank(stage, tank) {
@@ -385,10 +410,22 @@ export class M8Garage {
       {disabled:true,testId:'garage-convert-unavailable'}),618,240),
       positioned(this.nativeButton('garage.halo','Chọn vòng sáng',()=>{this.dialog='halos';this.haloPage=0;this.status='';this.render();},
       {disabled:tank.containerType!==0,testId:'garage-halo-open'}),618,300));
-    if (tank.selected) stage.append(positioned(this.image('garage.currentTankLabel', 'Đang xuất chiến'), 476, 378));
-    else stage.append(positioned(this.nativeButton('garage.setPrimary', 'Đặt làm tank xuất chiến',
-      () => this.perform(() => this.client.setPrimaryTank(tank.uuid), 'Đã đổi tank xuất chiến.'),
-      { disabled: !this.canMutate(), testId: 'garage-primary' }), 467, 371.5));
+    // Choosing the main tank is the key action here: a full-size button, not the small native pill.
+    if (tank.selected) {
+      const current = element('div', null, 'm81339-primary-state');
+      current.append(actionIcon('check'), element('span', 'ĐANG CHỦ CHIẾN'));
+      current.dataset.testid = 'garage-primary-current'; current.title = 'Tank này đang xuất chiến';
+      stage.append(positioned(current, 404, 364, 192, 38));
+    } else {
+      const disabled = !this.canMutate();
+      const primary = actionButton('', () => this.perform(() => this.client.setPrimaryTank(tank.uuid), 'Đã đổi tank xuất chiến.'),
+        { disabled, testId: 'garage-primary', title: 'Đặt làm tank xuất chiến', className: 'm81339-primary-button' });
+      primary.setAttribute('aria-label', 'Làm chủ chiến: đặt làm tank xuất chiến');
+      primary.append(actionIcon('star'), element('span', 'LÀM CHỦ CHIẾN'));
+      const art = this.ui(disabled ? 'public.gray120' : 'public.orange120');
+      if (art) primary.style.backgroundImage = `url("${art.url}")`;
+      stage.append(positioned(primary, 404, 364, 192, 38));
+    }
 
     garageSkillDisplay(this.catalog,tank).forEach((skill, index) => {
       const x = [415, 475, 534][index], y = index === 0 ? 409 : 410;
