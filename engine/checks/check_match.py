@@ -56,9 +56,10 @@ THOR, GIONG, PIKACHU, SCORPION, STAR_LORD = '10000039', '10000043', '10000047', 
 K03_OPTIONS = '--player-tanks --skill-targets --tank-targets'
 K03_PLAYERS = ','.join([THOR, PIKACHU, SCORPION, GUNDAM, GUNDAM, GIONG, STAR_LORD, PIKACHU, GUNDAM, GUNDAM])
 K03_PLAYERS_4 = ','.join([STAR_LORD, GIONG, GUNDAM, GUNDAM, GUNDAM, GUNDAM, THOR, GUNDAM, GUNDAM, GUNDAM])
-# A room with a bot Star-Lord uses the Python engine (see fallback_bot_starlord), so the Star-Lord of
-# the bot cases is a player: object 1, and on map 4 also player 2 (the last tank of --tanks).
+# The Star-Lord of these two bot cases is a player: object 1, and on map 4 also player 2 (the last
+# tank of --tanks). K03_BOT_STAR_LORD has bot Star-Lords (see k03_bot_star_lord).
 K03_BOTS = '--policy legacy --tanks ' + ','.join([STAR_LORD] + [THOR, GIONG, PIKACHU, SCORPION] * 2 + [THOR])
+K03_BOT_STAR_LORD = '--policy legacy --tanks ' + ','.join([THOR] + [STAR_LORD, GIONG, PIKACHU, SCORPION] * 2 + [STAR_LORD])
 K03_BOTS_4 = '--policy legacy --tanks ' + ','.join([PIKACHU, SCORPION, THOR, GIONG] * 2 + [PIKACHU, STAR_LORD])
 # The tanks of the batch k04 (bot kit bot_ai04): Hulk, Wukong, Luffy, Edwina and Ox King.
 HULK, WUKONG, LUFFY, EDWINA, OX = '10000034', '10000036', '10000046', '10000066', '10000103'
@@ -145,6 +146,12 @@ CASES = (
     ('k04_players_map4_crystals', 'rust', f'--bots 0 --humans 4 --tanks {K04_PLAYERS_4} {K04_OPTIONS} --map 4 '
      '--inputs 1 --seed d41 --meet 100 --attack .8 --crystals --seconds 80 --pause 1337'),
     ('k04_bots_map34', 'rust', f'{K04_BOTS} --map 34 --inputs 3 --seed c1 --seconds 80 --pause 3183'),
+    # A bot Star-Lord jumps (info keys untargetable and damage_immune in state['bots']), and a bot
+    # Edwina holds its sword at the pause (info key damage_immune until the end of the sword).
+    ('k03_bot_star_lord', 'rust', f'{K03_BOT_STAR_LORD} --skill-targets --tank-targets --map 34 --inputs 2 '
+     '--seed c36 --difficulty hard,nightmare --meet 150 --seconds 70 --pause 2500'),
+    ('k04_bot_edwina_sword', 'rust', f'{K04_BOTS} {K04_OPTIONS} --map 34 --inputs 2 --seed c42 '
+     '--difficulty hard,nightmare --meet 150 --seconds 80 --pause 1893'),
     ('k04_bots_map4', 'rust', f'{K04_BOTS_4} {K04_OPTIONS} --map 4 --inputs 2 --seed c43 --humans 2 '
      '--difficulty nightmare,normal --crystals --seconds 80 --pause 2775'),
     # Bots with the policy elite_v1: the team orders, the fights in contact, the held basic
@@ -174,8 +181,6 @@ CASES = (
     ('fallback_bot_tanks', 'python', '--policy legacy --tanks ' + ','.join(['10000019'] * 9 + ['10000055']) + ' --map 34 --seconds 30 --seed 44'),
     # The jump of a bot Star-Lord sets keys of its dictionary in state['bots'], which
     # server/rust_arena.py does not copy.
-    ('fallback_bot_starlord', 'python', f'--policy legacy --tanks {GUNDAM},{STAR_LORD},' + ','.join([GUNDAM] * 8)
-     + ' --map 34 --seconds 30 --seed 45'),
     ('fallback_other_tank', 'python', '--bots 0 --tanks 10000019,10000055 --humans 2 --map 34 --seconds 30 --seed 42'),
     ('fallback_other_map', 'python', f'{GUNDAMS} --humans 2 --map 19 --seconds 30 --seed 43'),
 )

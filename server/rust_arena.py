@@ -358,6 +358,12 @@ class RustArena:
         # binds again gets the bot dictionaries of state['bots'].
         for ident, bot in self._bots.items():
             bot['hp'] = self._rust.hp(ident)
+            # A kit writes or pops these keys of actor.info, which is this dictionary.
+            for key, value in zip(('untargetable', 'damage_immune'), self._rust.info_flags(ident)):
+                if value is None:
+                    bot.pop(key, None)
+                else:
+                    bot[key] = value
 
     def tick(self):
         packets = self._packets(self._rust.tick(self.clock()))

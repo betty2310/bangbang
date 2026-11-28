@@ -596,6 +596,7 @@ fn takeoff(arena: &mut Arena, i: usize, now: Ms, token: u32) -> R<Vec<Out>> {
     }
     arena.actors[i].ext.untargetable = true;
     arena.actors[i].ext.damage_immune = true;
+    arena.actors[i].ext.info_written = true;
     let start = arena.position_at(i, now);
     let dest = arena.move_destination(i, start, cast.dest)?;
     let distance = dist(start, dest) * 2.0;
