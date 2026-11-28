@@ -12,6 +12,8 @@ use crate::geometry::{dist, hypot, point_at, py_round, rect_contact, BattleMap, 
 use crate::protocol::{self, Scene, Writer};
 
 use super::actor::{pack_i16, scene, DIRECTIONS};
+use super::bot_kits::{kit_for, try_choices, Fight};
+use super::tanks::{Action, TankState};
 use super::{map_objects, sum_floats, ActorEvent, Arena, AttackKey, Callback, Id, Ms, Out, R};
 
 /// The level of the bots of one camp (`bot_difficulty.LEVELS`).
@@ -103,6 +105,8 @@ pub struct Observation {
     /// An obstacle that a bot can break to open its route (`barrier`, and then also
     /// `objective`). `turret_rect` is the rectangle of the obstacle.
     pub barrier: Option<Rect>,
+    /// The keys that the kit of the bot adds (`BotKit::observation`).
+    pub kit: Option<Box<dyn TankState>>,
 }
 
 /// A projectile of the other camp that the bot saw (a row of `brain['bullets']`).
@@ -142,6 +146,10 @@ pub struct Brain {
     pub avoid_allies_until: Ms,
     pub avoid_repath_at: Ms,
     pub route_blocker: Option<RouteBlocker>,
+    /// `brain['objective']`: the kind of the objective of the map mode.
+    pub objective: Option<&'static str>,
+    /// The keys that the kit of the bot adds to the brain.
+    pub kit: Option<Box<dyn TankState>>,
 }
 
 impl Brain {
@@ -158,6 +166,14 @@ impl Brain {
         for row in &mut self.bullets {
             shift(&mut row.observed_at);
         }
+        for row in &mut self.observations {
+            if let Some(kit) = &mut row.kit {
+                kit.rebase(&shift);
+            }
+        }
+        if let Some(kit) = &mut self.kit {
+            kit.rebase(&shift);
+        }
     }
 }
 
@@ -167,7 +183,7 @@ impl Brain {
 pub struct Caches {
     /// `nav.siege_cells`: the cells from which a tank with a range can hit an obstacle.
     /// The last part of the key is true for the full grid near the obstacle.
-    siege_cells: Vec<((Id, i64, bool), Vec<Point>)>,
+    siege_cells: Vec<((Id, u64, bool), Vec<Point>)>,
     /// `nav.obstacle_probes`: the map without some obstacles.
     probes: Vec<(Vec<[u64; 4]>, BattleMap)>,
 }
@@ -333,6 +349,10 @@ fn observe(arena: &Arena, i: usize, previous: &[Observation], now: Ms) -> R<Vec<
                 velocity = (limit((pos.0 - old.pos.0) / dt), limit((pos.1 - old.pos.1) / dt));
             }
         }
+        let kit = match kit_for(arena.actors[i].info.tank_id).observation {
+            Some(observation) => Some(observation(arena, i, target, now)?),
+            None => None,
+        };
         seen.push(Observation {
             id: other.id,
             generation: other.generation,
@@ -341,6 +361,7 @@ fn observe(arena: &Arena, i: usize, previous: &[Observation], now: Ms) -> R<Vec<
             hp: other.hp.div(&other.max_hp, &super::CTX)?.to_f64(),
             observed_at: now,
             barrier,
+            kit,
         });
     }
     Ok(seen)
@@ -524,6 +545,8 @@ fn walk(arena: &mut Arena, i: usize, brain: &mut Brain, goal: Point, now: Ms) ->
         end: now + duration,
     });
     actor.motion_kind = 0;
+    let mut packets = (kit_for(actor.info.tank_id).activity)(arena, i, now)?;
+    let actor = &arena.actors[i];
     let mut writer = Writer::new();
     writer
         .u32(actor.id)
@@ -531,10 +554,11 @@ fn walk(arena: &mut Arena, i: usize, brain: &mut Brain, goal: Point, now: Ms) ->
         .i16(pack_i16(speed)?)
         .u8(direction as u8)
         .u8(0);
-    Ok(vec![scene(Scene {
+    packets.push(scene(Scene {
         moves: vec![writer.finish()],
         ..Default::default()
-    })?])
+    })?);
+    Ok(packets)
 }
 
 /// `_legacy_aim(arena, actor, observation, now)`: the point at which the bot aims.
@@ -560,33 +584,43 @@ fn legacy_aim(arena: &mut Arena, i: usize, observation: &Observation, now: Ms) -
 }
 
 /// `perform(arena, actor, slot, dest, target, now)`: the bot uses a skill slot.
-fn perform(arena: &mut Arena, i: usize, slot: u8, dest: Point, target: Id, now: Ms) -> R<Vec<Out>> {
-    if arena.skill_sealed(i, slot, now)? {
+pub(crate) fn perform(arena: &mut Arena, i: usize, slot: u8, dest: Point, target: Id, now: Ms) -> R<Vec<Out>> {
+    let kit = kit_for(arena.actors[i].info.tank_id);
+    if !(kit.can_perform)(arena, i, now)? {
+        return Ok(Vec::new());
+    }
+    let repeat = (kit.recast)(arena, i, slot, now)?;
+    let cleanse = (kit.cleanse)(arena, i, slot, now)?;
+    if !(repeat || cleanse) && arena.skill_sealed(i, slot, now)? {
         return Ok(Vec::new());
     }
     // `actor.cooldowns.get(slot, now + 1) > now`.
-    if arena.actors[i].cooldown(slot).is_none_or(|end| end > now) {
+    if !repeat && arena.actors[i].cooldown(slot).is_none_or(|end| end > now) {
         return Ok(Vec::new());
     }
     let (id, generation) = (arena.actors[i].id, arena.actors[i].generation);
     let command = arena.new_id(2);
     arena.damage_context = Some(AttackKey::Attack(id, generation, 0, command));
     let start = arena.position_at(i, now);
+    arena.current_slot = Some(slot);
     let cast = (arena.actors[i].rules.cast)(arena, i, slot, start, dest, target, now);
     arena.damage_context = None;
+    arena.current_slot = None;
     let mut packets = cast?;
     if !packets.is_empty() {
         arena.actors[i].pk_safe_until = 0;
-        if arena.has_buff(id, 30105, now) {
-            packets.extend(arena.remove_buff(i, 30105, now)?);
+        for buff in [358902, 30105] {
+            if arena.has_buff(id, buff, now) {
+                packets.extend(arena.remove_buff(i, buff, now)?);
+            }
         }
     }
     Ok(packets)
 }
 
 /// `useful_last_stand(actor, allies, tanks, now)`: with few HP, the bot stays in a
-/// fight that its camp can win. A Gundam has no skill for a last stand.
-fn useful_last_stand(arena: &Arena, i: usize, allies: &[usize], tanks: &[&Observation], now: Ms) -> bool {
+/// fight that its camp can win.
+fn useful_last_stand(arena: &Arena, i: usize, allies: &[usize], tanks: &[&Observation], now: Ms) -> R<bool> {
     let pos = arena.position_at(i, now);
     let close: Vec<&&Observation> = tanks.iter().filter(|s| dist(pos, s.pos) <= 360.0).collect();
     let support = allies
@@ -594,9 +628,41 @@ fn useful_last_stand(arena: &Arena, i: usize, allies: &[usize], tanks: &[&Observ
         .filter(|&&a| a != i && dist(pos, arena.position_at(a, now)) <= 450.0)
         .count();
     if close.is_empty() || support == 0 || close.len() > support + 1 {
-        return false;
+        return Ok(false);
     }
-    close.iter().any(|s| s.hp < 0.25)
+    if close.iter().any(|s| s.hp < 0.25) {
+        return Ok(true);
+    }
+    let actor = &arena.actors[i];
+    let slots = (kit_for(actor.info.tank_id).last_stand)(actor.info.tank_id);
+    for &slot in slots {
+        if actor.cooldown(slot).is_some_and(|end| end <= now) && !arena.skill_sealed(i, slot, now)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// `support(arena, actor, allies, seen, now, brain, recovering)`: the skills that help
+/// the camp, before the fight.
+fn support(
+    arena: &mut Arena,
+    i: usize,
+    allies: &[usize],
+    seen: &[&Observation],
+    now: Ms,
+    brain: Option<&mut Brain>,
+    recovering: bool,
+) -> R<Vec<Out>> {
+    let kit = kit_for(arena.actors[i].info.tank_id);
+    let choices = match brain {
+        Some(brain) => {
+            (kit.adjust_goal)(arena, i, brain, seen, now, recovering)?;
+            (kit.support_choices)(arena, i, allies, seen, now, Some(brain), recovering)?
+        }
+        None => (kit.support_choices)(arena, i, allies, seen, now, None, recovering)?,
+    };
+    try_choices(arena, i, choices, now)
 }
 
 /// `seek_repair(arena, actor, brain, seen, now)`: the bot selects a repair box and a
@@ -832,8 +898,9 @@ fn selected<'a>(
 
 /// The part of `base_mode.firing_position` that the map decides: the cells of a set
 /// from which a tank with the range `reach` can hit the obstacle.
-fn siege_cells(arena: &mut Arena, target: usize, reach: i64, near: bool) -> &[Point] {
-    let key = (arena.actors[target].id, reach, near);
+fn siege_cells(arena: &mut Arena, target: usize, reach: f64, near: bool) -> &[Point] {
+    // A Python key `(id, 300)` is equal to `(id, 300.0)`: the bits of the float are the key.
+    let key = (arena.actors[target].id, reach.to_bits(), near);
     if let Some(position) = arena
         .bot_caches
         .siege_cells
@@ -848,7 +915,7 @@ fn siege_cells(arena: &mut Arena, target: usize, reach: i64, near: bool) -> &[Po
         .map(|state| state.map_rect)
         .into_iter()
         .collect();
-    let reach_px = reach as f64;
+    let reach_px = reach;
     let (nav, map) = (&mut arena.nav, &arena.map);
     let mut fits = |p: Point| {
         nav.clear(map, p, p)
@@ -891,12 +958,11 @@ fn siege_cells(arena: &mut Arena, target: usize, reach: i64, near: bool) -> &[Po
 
 /// `base_mode.firing_position(arena, actor, target, now)`: a cell that the bot can
 /// reach and from which it can hit the obstacle.
-fn firing_position(arena: &mut Arena, i: usize, target: usize, now: Ms) -> R<Option<Point>> {
+fn firing_position(arena: &mut Arena, i: usize, target: usize, reach: f64, now: Ms) -> R<Option<Point>> {
     let pos = arena.position_at(i, now);
     let Some(source) = arena.nav.nearest(&arena.map, pos) else {
         return Ok(None);
     };
-    let reach = arena.actors[i].stat_int("nFireRange")?;
     let reachable = arena.nav.reachable(&arena.map, source);
     let mut cells: Vec<Point> = siege_cells(arena, target, reach, false)
         .iter()
@@ -918,7 +984,7 @@ fn firing_position(arena: &mut Arena, i: usize, target: usize, now: Ms) -> R<Opt
     let centre = other.position;
     let exclude: Vec<Rect> = other.map_object().map(|state| state.map_rect).into_iter().collect();
     // The bot stays and fires when it is in range.
-    if dist(pos, centre) <= reach as f64 - 12.0
+    if dist(pos, centre) <= reach - 12.0
         && arena.map.wall_contact(pos, centre, 12.0, &exclude, true).is_none()
         && friends.iter().all(|&p| dist(pos, p) >= 64.0)
     {
@@ -945,10 +1011,11 @@ fn firing_position(arena: &mut Arena, i: usize, target: usize, now: Ms) -> R<Opt
 /// from the last observation, and then fights.
 fn decide(arena: &mut Arena, i: usize, brain: &mut Brain, seen: &[Observation], now: Ms) -> R<Vec<Out>> {
     let pos = arena.position_at(i, now);
-    let (id, camp, spawn_index) = {
+    let (id, camp, spawn_index, tank) = {
         let actor = &arena.actors[i];
-        (actor.id, actor.camp, actor.info.spawn_index)
+        (actor.id, actor.camp, actor.info.spawn_index, actor.info.tank_id)
     };
+    let kit = kit_for(tank);
     let mut nearby: Vec<&Observation> = seen.iter().filter(|s| dist(pos, s.pos) < 960.0).collect();
     let allies: Vec<usize> = (0..arena.actors.len())
         .filter(|&a| {
@@ -961,8 +1028,9 @@ fn decide(arena: &mut Arena, i: usize, brain: &mut Brain, seen: &[Observation], 
         let actor = &arena.actors[i];
         actor.hp.div(&actor.max_hp, &super::CTX)?.to_f64()
     };
-    let commit = ratio < 0.4 && useful_last_stand(arena, i, &allies, &tanks, now);
-    let recovering = ratio < 0.4 && !commit && seek_repair(arena, i, brain, &nearby, now);
+    let commit = ratio < 0.4 && useful_last_stand(arena, i, &allies, &tanks, now)?;
+    let can_recover = (kit.can_recover)(arena, i, now)?;
+    let recovering = can_recover && ratio < 0.4 && !commit && seek_repair(arena, i, brain, &nearby, now);
     // On map 34 a bot with no enemy tank in view opens the route to the other camp.
     let objective = if arena.map_id == 34 && !recovering && tanks.is_empty() {
         Some(advance_goal(arena, i, brain, now))
@@ -981,11 +1049,14 @@ fn decide(arena: &mut Arena, i: usize, brain: &mut Brain, seen: &[Observation], 
                 || (arena.map_id == 34
                     && objective.is_some_and(|goal| rect_contact(pos, goal, &[rect], 0.0).is_some())))
     });
+    brain.objective = objective.map(|_| "clear_path");
     if !recovering {
         brain.repair_box = None;
         brain.repair_goal = None;
         brain.repair_threats.clear();
     }
+    // `support` gets all rows for tank 10000112, else the rows that the bot can select.
+    let all: Vec<&Observation> = seen.iter().collect();
     if nearby.is_empty() {
         brain.target = None;
         if !recovering {
@@ -994,7 +1065,8 @@ fn decide(arena: &mut Arena, i: usize, brain: &mut Brain, seen: &[Observation], 
                 None => advance_goal(arena, i, brain, now),
             });
         }
-        return Ok(Vec::new());
+        let rows = if tank == 10000112 { &all } else { &nearby };
+        return support(arena, i, &allies, rows, now, Some(brain), recovering);
     }
     // The targets of the other bots of the camp, also of the bots that are dead.
     let focus: Vec<Id> = arena
@@ -1024,15 +1096,20 @@ fn decide(arena: &mut Arena, i: usize, brain: &mut Brain, seen: &[Observation], 
     let exclude: Vec<Rect> = target.barrier.into_iter().collect();
     let blocked = arena.map.wall_contact(pos, target.pos, 0.0, &exclude, false).is_some();
     let outnumbered = tanks.len() > allies.len() + 1;
-    let retreat = recovering || (!commit && (ratio < 0.28 || (outnumbered && ratio < 0.55)));
-    let desired = 420.0;
+    let retreat =
+        recovering || (!commit && ((ratio < 0.28 && !(kit.soul)(arena, i)?) || (outnumbered && ratio < 0.55)));
+    let desired = (kit.desired_range)(arena, i, now)?;
     if recovering {
         // The bot keeps the point at the repair box. It can fire on its way.
     } else if retreat {
         brain.goal = Some(arena.spawn(camp, spawn_index, true));
     } else if target.barrier.is_some() {
         let object = arena.must_find(target.id)?;
-        let position = firing_position(arena, i, object, now)?;
+        let reach = match kit.structure_range {
+            Some(range) => range(arena, i, now)?,
+            None => arena.actors[i].stat_int("nFireRange")? as f64,
+        };
+        let position = firing_position(arena, i, object, reach, now)?;
         brain.goal = Some(position.or(objective).unwrap_or(target.pos));
     } else if distance > desired + 50.0 || blocked {
         brain.goal = Some(if blocked {
@@ -1040,7 +1117,8 @@ fn decide(arena: &mut Arena, i: usize, brain: &mut Brain, seen: &[Observation], 
         } else {
             point_at(target.pos, pos, desired / at_least_one(distance))
         });
-    } else if distance < desired - 70.0 {
+    } else if distance < desired - 70.0 && !matches!(tank, 10000056 | 10000003) && !(kit.holds_close)(arena, i, desired)
+    {
         brain.goal = Some(point_at(pos, target.pos, -120.0 / at_least_one(distance)));
     } else {
         // A small move to the side keeps the line of fire open.
@@ -1049,52 +1127,76 @@ fn decide(arena: &mut Arena, i: usize, brain: &mut Brain, seen: &[Observation], 
         let length = at_least_one(distance);
         brain.goal = Some((pos.0 - side * dy / length * 72.0, pos.1 + side * dx / length * 72.0));
     }
-    native_combat(arena, i, nearby.len(), target, dest, retreat, now)
+    let fight = Fight {
+        allies: &allies,
+        target,
+        nearby: &nearby,
+        seen,
+        dest,
+        retreat,
+        blocked,
+        recovering,
+        now,
+    };
+    native_combat(arena, i, brain, &fight)
 }
 
-/// `_native_combat(...)` for a Gundam: the skill slots that the bot tries, in order.
-fn native_combat(
-    arena: &mut Arena,
-    i: usize,
-    nearby: usize,
-    target: &Observation,
-    dest: Point,
-    retreat: bool,
-    now: Ms,
-) -> R<Vec<Out>> {
+/// `_native_combat(...)`: the kit of the tank selects the skill, then the basic attack.
+fn native_combat(arena: &mut Arena, i: usize, brain: &mut Brain, fight: &Fight) -> R<Vec<Out>> {
+    let now = fight.now;
+    let target = fight.target;
     let pos = arena.position_at(i, now);
     let distance = dist(pos, target.pos);
     let exclude: Vec<Rect> = target.barrier.into_iter().collect();
-    if arena.blocked(i, false, now)? {
+    let tank = arena.actors[i].info.tank_id;
+    let kit = kit_for(tank);
+    if let Some(decide) = kit.decide {
+        return decide(arena, i, brain, fight);
+    }
+    (kit.steer)(arena, i, brain, fight)?;
+    if let Some(packets) = (kit.channel)(arena, i, fight)? {
+        return Ok(packets);
+    }
+    let all: Vec<&Observation> = fight.seen.iter().collect();
+    let rows = if tank == 10000112 { &all[..] } else { fight.nearby };
+    let packets = support(arena, i, fight.allies, rows, now, Some(brain), fight.recovering)?;
+    if !packets.is_empty() {
+        return Ok(packets);
+    }
+    let packets = (kit.before_attack_check)(arena, i, brain, fight)?;
+    if !packets.is_empty() {
+        return Ok(packets);
+    }
+    if arena.blocked_action(i, Action::Attack, now)? {
         return Ok(Vec::new());
     }
-    let basic_range = arena.actors[i].stat_int("nFireRange")? as f64;
-    let in_line =
-        |arena: &Arena| distance <= basic_range && arena.map.wall_contact(pos, dest, 0.0, &exclude, false).is_none();
+    if (kit.hold)(arena, i, fight)? {
+        return Ok(Vec::new());
+    }
+    let basic_range = (kit.basic_range)(arena, i, now)?;
+    let in_line = |arena: &Arena| {
+        distance <= basic_range && arena.map.wall_contact(pos, fight.dest, 0.0, &exclude, false).is_none()
+    };
     if target.barrier.is_some() {
-        if in_line(arena) {
-            return perform(arena, i, 0, dest, target.id, now);
+        if !in_line(arena) {
+            return Ok(Vec::new());
         }
-        return Ok(Vec::new());
-    }
-    let mut choices = Vec::new();
-    if distance < 270.0 || retreat {
-        choices.push(10);
-    }
-    if distance < 560.0 {
-        choices.push(1);
-    }
-    if distance < 650.0 && (nearby > 1 || target.hp < 0.65) {
-        choices.push(2);
-    }
-    for slot in choices {
-        let packets = perform(arena, i, slot, dest, target.id, now)?;
-        if !packets.is_empty() {
-            return Ok(packets);
+        if !fight.retreat {
+            let choices = (kit.structure_choices)(arena, i, brain, fight)?;
+            let packets = try_choices(arena, i, choices, now)?;
+            if !packets.is_empty() {
+                return Ok(packets);
+            }
         }
+        return perform(arena, i, 0, fight.dest, target.id, now);
     }
-    if in_line(arena) {
-        return perform(arena, i, 0, dest, target.id, now);
+    let choices = (kit.choices)(arena, i, brain, fight)?;
+    let packets = try_choices(arena, i, choices, now)?;
+    if !packets.is_empty() {
+        return Ok(packets);
+    }
+    if in_line(arena) && (kit.basic_allowed)(arena, i, brain, fight)? {
+        return perform(arena, i, 0, fight.dest, target.id, now);
     }
     Ok(Vec::new())
 }

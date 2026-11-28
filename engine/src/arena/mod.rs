@@ -13,6 +13,7 @@
 
 mod actor;
 pub mod bots;
+pub mod bot_kits;
 mod dict;
 mod combat;
 mod entry;

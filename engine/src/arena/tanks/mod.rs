@@ -282,6 +282,8 @@ pub struct TankRules {
     pub dash_id: fn(&Arena, usize) -> Option<u32>,
     /// `_resource(amount)` (Athena): the core gives resource for an absorbed shield.
     pub resource: fn(&mut Arena, usize, i64) -> Packets,
+    /// `actor.channel['dest'] = dest`: a bot aims the channel of the kit (see `Flag::Channel`).
+    pub channel_dest: fn(&mut Arena, usize, Point) -> R<()>,
     /// The skill slots that have a charge attribute (`e_next_charge`, `space_next_charge`,
     /// `r_next_charge`); `crystal_combat.cooldown` does not shorten them.
     pub charge_slots: &'static [u8],
@@ -410,6 +412,9 @@ fn no_dash(_: &Arena, _: usize) -> Option<u32> {
 fn no_resource(_: &mut Arena, i: usize, _: i64) -> Packets {
     Err(super::ArenaError::Failure(format!("actor at {i} has no resource")))
 }
+fn no_channel(_: &mut Arena, i: usize, _: Point) -> R<()> {
+    Err(super::ArenaError::Failure(format!("actor at {i} has no channel")))
+}
 fn no_resume(_: &Arena, _: usize, _: &dyn TankState, _: Ms) -> Packets {
     Ok(Vec::new())
 }
@@ -478,6 +483,7 @@ pub(crate) const DEFAULT: TankRules = TankRules {
     resume_event: no_resume,
     dash_id: no_dash,
     resource: no_resource,
+    channel_dest: no_channel,
     charge_slots: &[],
 };
 
