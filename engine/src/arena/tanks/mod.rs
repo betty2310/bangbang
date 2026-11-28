@@ -26,14 +26,18 @@ pub(crate) mod athena;
 pub(crate) mod baymax;
 pub(crate) mod captain;
 pub(crate) mod chopper;
+pub(crate) mod edwina;
 pub(crate) mod common;
 pub(crate) mod giong;
 pub(crate) mod groot;
 pub(crate) mod gundam;
+pub(crate) mod hulk;
 pub(crate) mod hulu;
 pub(crate) mod ironman;
 pub(crate) mod legolas;
+pub(crate) mod luffy;
 pub(crate) mod mermaid;
+pub(crate) mod ox;
 pub(crate) mod panda;
 pub(crate) mod pikachu;
 pub(crate) mod quanvu;
@@ -42,6 +46,7 @@ pub(crate) mod starlord;
 pub(crate) mod teddy;
 pub(crate) mod thachsanh;
 pub(crate) mod thor;
+pub(crate) mod wukong;
 
 /// The state of a kit, of a custom event or of the custom keys of a projectile.
 ///
@@ -577,6 +582,11 @@ pub(crate) static ALL: &[&TankRules] = &[
     &pikachu::RULES,
     &scorpion::RULES,
     &starlord::RULES,
+    &hulk::RULES,
+    &wukong::RULES,
+    &luffy::RULES,
+    &edwina::RULES,
+    &ox::RULES,
 ];
 
 /// The kit of a tank, or `None` when the engine does not have it.
