@@ -357,9 +357,10 @@ def apply(state, body, db, context):
             native = _snapshot_packets(db, state)
         else:
             known_absent = True
-            if (state.get('battle') or state.get('tank_selection') or state.get('room')
-                    or state.get('multiplayer_room_id') or state.get('started_room')):
-                raise RewardError('shop_phase', 'Về sảnh để mua hoặc mở vật phẩm.')
+            # Same rule as Kho and mail: a waiting room (solo or shared, state 0)
+            # is safe; tank selection, a started room, or a battle is not.
+            if state.get('battle') or state.get('tank_selection') or (state.get('room') or {}).get('state', 0) != 0:
+                raise RewardError('shop_phase', 'Trận đã bắt đầu. Về sảnh hoặc phòng chờ để mua hoặc mở vật phẩm.')
             value = plan(db, request['intent'])
             _preflight_values(value['values'], state)
             if action == 'preview':

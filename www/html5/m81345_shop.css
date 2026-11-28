@@ -3,7 +3,7 @@
 .m81345-shop-description{margin:0;overflow:hidden;white-space:pre-line;font:12px/19px Tahoma,Arial,sans-serif;color:#164b66}
 .m81345-shop-card-rule{margin:0;font:700 12px/18px Tahoma,Arial,sans-serif;color:#176086;text-align:center;overflow:hidden}
 .m81345-shop-price{margin:0;font:700 15px/24px Tahoma,Arial,sans-serif;color:#784207;text-align:center;white-space:nowrap}
-.m81345-shop-recovery{display:flex;align-items:center;justify-content:center;gap:12px;padding:3px 8px;box-sizing:border-box;background:#075f8f;color:#fff;border:1px solid #8cddff;border-radius:5px;font:12px Tahoma,Arial,sans-serif;z-index:6}
+.m81345-shop-recovery,.m81345-shop-phase{margin:0;display:flex;align-items:center;justify-content:center;gap:12px;padding:3px 8px;box-sizing:border-box;background:#075f8f;color:#fff;border:1px solid #8cddff;border-radius:5px;font:12px Tahoma,Arial,sans-serif;z-index:6}
 .m81345-shop-recovery .m8-button{min-height:25px!important;padding:2px 9px!important}
 .m81345-shop-confirm{color:#164b66;font:13px Tahoma,Arial,sans-serif}
 .m81345-shop-dialog-body{display:flex;flex-direction:column;gap:8px;box-sizing:border-box;overflow:auto;scrollbar-color:#54b7df #d6f4ff}

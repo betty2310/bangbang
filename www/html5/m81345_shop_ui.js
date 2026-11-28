@@ -44,13 +44,16 @@ export function normalShopBox(ui,itemId){return ui.cache?.normalShop?.boxes?.[St
 export function normalShopOffer(ui,itemId){return ui.cache?.normalShop?.offers?.find(offer=>offer.itemId===itemId)||null;}
 export function canUseNormalShop(ui){
   return !ui.disposed&&!ui.pending&&!ui.snapshot?.normalShop?.pending&&!ui.snapshot?.economy?.pending
-    &&ui.snapshot?.phase==='ready'&&ui.snapshot?.play?.phase==='lobby'&&!ui.snapshot?.play?.busy;
+    &&ui.snapshot?.phase==='ready'&&shopPhase(ui)&&!ui.snapshot?.play?.busy;
 }
+// The server also refuses a room that has started; the client sees that as 'selecting' or later.
+const shopPhase=ui=>['lobby','room'].includes(ui.snapshot?.play?.phase);
+const PHASE_HINT='Trận đã bắt đầu. Về sảnh hoặc phòng chờ để mua hoặc mở vật phẩm.';
 function canRecover(ui){return !ui.disposed&&!ui.pending&&ui.snapshot?.phase==='ready'&&!ui.snapshot?.play?.busy;}
 function blocker(ui){
   if(ui.snapshot?.normalShop?.pending)return 'Giao dịch trước đang chờ kiểm tra kết quả.';
   if(ui.snapshot?.economy?.pending)return 'Kiểm tra giao dịch kho đang chờ trước.';
-  return ui.snapshot?.play?.phase!=='lobby'?'Về sảnh để mua hoặc mở vật phẩm.':'Đang chờ máy chủ xác nhận.';
+  return !shopPhase(ui)?PHASE_HINT:'Đang chờ máy chủ xác nhận.';
 }
 export function normalShopIcon(icon,name='',className='',width=160,height=140){
   if(!validShopIcon(icon))return null;
@@ -144,7 +147,7 @@ export function renderNormalShopGoods(ui,body){
   }
   body.append(nativeButton(ui,{skin:P+'public/button_window_blue.png',text:'Làm mới',label:'Làm mới cửa hàng',x:878,y:101,width:100,height:28,
     testId:'normal-shop-refresh',disabled:ui.loading.has('normalShop'),onClick:()=>ui.queryServer('normalShop','capi/normalshopquery.php',{},true)}));
-  if(ui.snapshot.play?.phase!=='lobby'&&!ui.snapshot.normalShop?.pending)body.append(at(note('Về sảnh để mua hoặc mở vật phẩm.'),240,575,740,26));
+  if(!shopPhase(ui)&&!ui.snapshot.normalShop?.pending)body.append(at(element('p',PHASE_HINT,'m81345-shop-phase'),239,571,746,34));
   renderNormalShopRecovery(ui,body,{shop:true});
 }
 export function appendNormalShopBoxAction(ui,detail,item,container){

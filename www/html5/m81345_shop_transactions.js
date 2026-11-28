@@ -75,7 +75,7 @@ export class NormalShopTransactions{
   }
   prepare(value){
     const c=this.client,intent=canonicalShopIntent(value);
-    return c.action('shopPreview',['lobby'],async(gate,generation)=>{
+    return c.action('shopPreview',['lobby','room'],async(gate,generation)=>{
       this.requireIdle();const accountId=c.state.accountId,operation=crypto.randomUUID(),intentHash=await shopIntentHash(intent);
       if(generation!==c.generation||accountId!==c.state.accountId)throw new Error('Phiên nhân vật đã thay đổi.');
       const reply=await this.request(gate,generation,'preview',operation,{intent});
@@ -92,7 +92,7 @@ export class NormalShopTransactions{
   }
   apply(preview){
     const c=this.client;
-    return c.action('shopApply',['lobby'],async(gate,generation)=>{
+    return c.action('shopApply',['lobby','room'],async(gate,generation)=>{
       this.requireIdle();const accountId=c.state.accountId;
       if(!preview||preview.accountId!==accountId||preview.generation!==generation||!operationId(preview.operationId)
         ||!validShopProof(preview.proof)||preview.proof.expires<=Date.now()/1000)throw new Error('Bản xem trước đã hết hạn hoặc đổi phiên. Hãy xem trước lại.');
