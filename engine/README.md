@@ -21,7 +21,7 @@ rooms. See "The arena and `BB_ENGINE`".
 | Navigation | `src/navigation.rs` | `Navigation` of `server/bot_ai.py`, with the hash and the iteration order of a CPython `frozenset` of points |
 | Packets | `src/protocol.rs` | `server/combat_protocol.py`, `sixcube_server._frame`, `struct.pack` |
 | Tables | `src/tables.rs` | `server/combat_data.py` (the caller passes the rows; the engine does not open SQLite) |
-| Arena | `src/arena/` | `BattleArena` and `TankActions` of `server/battle_runtime.py`, `gundam_actions.py`, `map_objects.py`, `pk_rules.py`, `battle_entry.py`, `resume_packets` of `battle_persistence.py`, and the bots of `bot_ai.py` with `bot_obstacles.py` and `bot_difficulty.py`, for the rooms below |
+| Arena | `src/arena/` | `BattleArena` and `TankActions` of `server/battle_runtime.py`, `gundam_actions.py`, `map_objects.py`, `pk_rules.py`, `battle_entry.py`, `resume_packets` of `battle_persistence.py`, the bots of `bot_ai.py` with `bot_obstacles.py` and `bot_difficulty.py`, and the Bot V3 bots of `bot_elite.py`, `bot_teamwork.py`, `bot_pro_navigation.py`, `bot_execution.py` and `bot_engagement.py`, for the rooms below |
 
 Each part has one Cargo feature. The `python` feature adds the PyO3 bindings that the
 checks use. The parts have no clock, no sockets and no database access: the caller
@@ -34,9 +34,11 @@ passes each input.
 
 - the map is 4 or 34 (walls, ordinary obstacles, repair boxes and air drops only);
 - each tank is a Gundam (10000019), at any level and strengthening level;
-- each bot has the policy "Bot gốc" (`legacy`) and no build (no guild, crystals or
-  military rank of the bot setup). The three bot levels are in the engine. A room with
-  "Bot V3" (`elite_v1`) bots uses the Python engine;
+- each bot has the policy "Bot gốc" (`legacy`) or "Bot V3" (`elite_v1`), and no build
+  (no guild, crystals or military rank of the bot setup). The two camps can have
+  different policies. The three bot levels are in the engine. A Bot V3 bot that is off
+  the walk grid and searches a route on its real 24 px steps keeps the open steps of
+  each node until the map objects change, so its search does not stop the server;
 - no player has a guild build or a booster build. Crystals and the military rank are in
   the engine.
 
