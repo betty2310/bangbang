@@ -22,6 +22,7 @@ use crate::geometry::Point;
 
 use super::{Actor, Arena, AttackKey, Flight, Id, Ms, Out, R};
 
+pub(crate) mod aquaman;
 pub(crate) mod athena;
 pub(crate) mod batch05;
 pub(crate) mod baymax;
@@ -47,13 +48,16 @@ pub(crate) mod legolas;
 pub(crate) mod lubu;
 pub(crate) mod luffy;
 pub(crate) mod medusa;
+pub(crate) mod mikasa;
 pub(crate) mod mermaid;
 pub(crate) mod mulan;
 pub(crate) mod ox;
+pub(crate) mod panther;
 pub(crate) mod panda;
 pub(crate) mod pikachu;
 pub(crate) mod quanvu;
 pub(crate) mod scorpion;
+pub(crate) mod spider;
 pub(crate) mod sponge;
 pub(crate) mod starlord;
 pub(crate) mod swordgod;
@@ -61,6 +65,7 @@ pub(crate) mod teddy;
 pub(crate) mod thachsanh;
 pub(crate) mod thor;
 pub(crate) mod thuytinh;
+pub(crate) mod tsubasa;
 pub(crate) mod wukong;
 pub(crate) mod zhaoyun;
 pub(crate) mod zoro;
@@ -620,6 +625,11 @@ pub(crate) static ALL: &[&TankRules] = &[
     &gilgamesh::RULES,
     &firegod::RULES,
     &chudu::RULES,
+    &spider::RULES,
+    &mikasa::RULES,
+    &panther::RULES,
+    &aquaman::RULES,
+    &tsubasa::RULES,
 ];
 
 /// The kit of a tank, or `None` when the engine does not have it.
