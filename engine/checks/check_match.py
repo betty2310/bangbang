@@ -65,6 +65,11 @@ CASES = (
      f'{ELITE} --map 4 --inputs 2 --seed e6 --humans 2 --reconnect 3000 --pause 5000'),
     # A bot that goes to a repair box gets stuck off the grid and searches again (seed a4).
     ('elite_stuck_repair', 'rust', f'{ELITE} --map 34 --inputs 3 --seed a4'),
+    # Searches on real steps after obstacles broke (the node memo must forget them), a
+    # step around a corner, and a bot that is alone against two enemies (map 4).
+    ('elite_memo_map4', 'rust', f'{ELITE} --map 4 --inputs 3 --seed f4'),
+    ('elite_corner_map4', 'rust', f'{ELITE} --map 4 --inputs 3 --seed f3'),
+    ('elite_two_players_alone', 'rust', f'{ELITE} --map 4 --seed c4 --bots 3 --humans 2 --inputs 0'),
     # Rooms for the Python engine: bots with a build or another tank, a player with a tank
     # that is not a Gundam, a map with other rules.
     ('fallback_elite_build', 'python', f'{ELITE} --bot-build --map 34 --seconds 30 --seed 41'),
