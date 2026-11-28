@@ -552,3 +552,8 @@ fn cast(arena: &mut Arena, i: usize, slot: u8, start: Point, dest: Point, target
     packets.extend(passive(arena, i, &power, now)?);
     Ok(packets)
 }
+
+/// `actor.r_count` (for the bot kit).
+pub(crate) fn r_count(arena: &Arena, i: usize) -> R<i64> {
+    Ok(state(arena, i)?.r_count)
+}
