@@ -88,12 +88,12 @@ fn desired_range(arena: &Arena, i: usize, now: Ms) -> R<f64> {
 }
 
 /// `near(pos, seen, radius)`: the rows in the radius that are not obstacles.
-fn near(pos: Point, seen: &[&Observation], radius: f64) -> usize {
+pub(super) fn near(pos: Point, seen: &[&Observation], radius: f64) -> usize {
     seen.iter().filter(|s| s.barrier.is_none() && dist(pos, s.pos) <= radius).count()
 }
 
 /// `mobility_goal_ok(brain, pos, endpoint)`.
-fn mobility_goal_ok(brain: &Brain, pos: Point, endpoint: Point) -> bool {
+pub(super) fn mobility_goal_ok(brain: &Brain, pos: Point, endpoint: Point) -> bool {
     if !matches!(
         brain.objective,
         Some("flag_hold" | "bomb_escort" | "bomb_intercept" | "survive" | "base_defend")
@@ -108,7 +108,7 @@ fn mobility_goal_ok(brain: &Brain, pos: Point, endpoint: Point) -> bool {
 /// `mobility(actor, brain, target, seen, dest, retreat, now, length, fixed=, blink=)`:
 /// the aim of a dash, from its real endpoint. Hidden enemies do not rank it.
 #[allow(clippy::too_many_arguments)]
-fn mobility(
+pub(super) fn mobility(
     arena: &Arena,
     i: usize,
     brain: &Brain,
