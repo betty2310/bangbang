@@ -22,6 +22,7 @@ use crate::geometry::Point;
 
 use super::{Actor, Arena, AttackKey, Flight, Id, Ms, Out, R};
 
+pub(crate) mod common;
 pub(crate) mod gundam;
 
 /// The state of a kit, of a custom event or of the custom keys of a projectile.

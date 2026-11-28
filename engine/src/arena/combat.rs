@@ -745,37 +745,7 @@ impl Arena {
         raw: Decimal,
         now: Ms,
     ) {
-        let generation = self.actors[i].generation;
-        let flight = Flight {
-            kind,
-            id: ident,
-            start,
-            end: dest,
-            begin: now,
-            finish: now + duration,
-            previous: now,
-            raw,
-            school: School::Physical,
-            basic: false,
-            template: 0,
-            proc: false,
-            source_generation: generation,
-            target: None,
-            target_generation: None,
-            pos: start,
-            speed: 0,
-            attacker_ap: None,
-            lifesteal: Decimal::zero(),
-            reflected: false,
-            power: Decimal::zero(),
-            hits: HitSet::Own(Vec::new()),
-            through_walls: false,
-            critical_display: false,
-            hp_fraction: None,
-            attack_key: None,
-            context: None,
-            extra: None,
-        };
+        let flight = Flight::new(kind, ident, start, dest, now, duration, raw, self.actors[i].generation);
         self.queue_flight(i, now + duration.min(20), flight, now);
     }
 

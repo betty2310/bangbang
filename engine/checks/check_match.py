@@ -55,8 +55,8 @@ CASES = (
     # Rooms for the Python engine: bots with another policy or another tank, a player with
     # a tank that is not a Gundam, a map with other rules.
     ('fallback_elite_bots', 'python', f'{BOTS.replace("legacy", "elite_v1")} --map 34 --seconds 30 --seed 41'),
-    ('fallback_bot_tanks', 'python', '--policy legacy --map 34 --seconds 30 --seed 44'),
-    ('fallback_other_tank', 'python', '--bots 0 --tanks 10000019,10000053 --humans 2 --map 34 --seconds 30 --seed 42'),
+    ('fallback_bot_tanks', 'python', '--policy legacy --tanks ' + ','.join(['10000019'] * 9 + ['10000055']) + ' --map 34 --seconds 30 --seed 44'),
+    ('fallback_other_tank', 'python', '--bots 0 --tanks 10000019,10000055 --humans 2 --map 34 --seconds 30 --seed 42'),
     ('fallback_other_map', 'python', f'{GUNDAMS} --humans 2 --map 19 --seconds 30 --seed 43'),
 )
 # What a match writes to the database. Columns with the time of the write are not here.

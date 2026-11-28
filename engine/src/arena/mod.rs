@@ -247,6 +247,8 @@ pub enum FlightKind {
 pub enum HitSet {
     Own(Vec<Id>),
     Shared(u32),
+    /// A set of `(target.id, target.generation)` (`melee_common.piercing_step`).
+    Keys(Vec<(Id, u32)>),
 }
 
 /// A projectile (the `flight` dictionary).
@@ -289,6 +291,50 @@ pub struct Flight {
 }
 
 impl Flight {
+    /// The dictionary of `actor._launch(kind, ident, start, dest, duration, raw, now)`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn new(
+        kind: FlightKind,
+        id: u32,
+        start: Point,
+        dest: Point,
+        now: Ms,
+        duration: Ms,
+        raw: Decimal,
+        source_generation: u32,
+    ) -> Flight {
+        Flight {
+            kind,
+            id,
+            start,
+            end: dest,
+            begin: now,
+            finish: now + duration,
+            previous: now,
+            raw,
+            school: School::Physical,
+            basic: false,
+            template: 0,
+            proc: false,
+            source_generation,
+            target: None,
+            target_generation: None,
+            pos: start,
+            speed: 0,
+            attacker_ap: None,
+            lifesteal: Decimal::zero(),
+            reflected: false,
+            power: Decimal::zero(),
+            hits: HitSet::Own(Vec::new()),
+            through_walls: false,
+            critical_display: false,
+            hp_fraction: None,
+            attack_key: None,
+            context: None,
+            extra: None,
+        }
+    }
+
     /// The times of the dictionary that `restore_arena` moves (`TIMES`).
     pub(crate) fn rebase(&mut self, shift: &dyn Fn(&mut Ms)) {
         shift(&mut self.begin);
