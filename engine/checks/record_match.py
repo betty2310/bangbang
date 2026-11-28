@@ -47,8 +47,9 @@ Options:
     --tank-targets    an attack or a skill names a summon (an NPC that is not a map object) as target 0:
                       server/rust_arena.py knows only the actors of the room start, so the worker drops
                       an input that names a summon of the Rust arena
-    --aim             a player whose tank channels a beam (Iron Man, Zhao Yun) or cuts in its Space
-                      (Kirito) sends message 514 to aim it at the nearest enemy, instead of a move or an attack
+    --aim             a player whose tank channels a beam (Iron Man, Zhao Yun), cuts in its Space (Kirito),
+                      jumps in its R (Black Panther) or dashes in its E (Tsubasa) sends message 514 to aim it at
+                      the nearest enemy, instead of a move or an attack
 """
 import argparse
 import json
@@ -300,7 +301,10 @@ def main():
                 tx, ty = (round(v) for v in target.position_at(now)) if target else (x, y)
                 far = abs(tx - x) + abs(ty - y) > 500
                 vanish = getattr(actor, 'vanish', None)
-                if options.aim and (getattr(actor, 'channel', None) or isinstance(vanish, dict) and vanish.get('slot') == 2) and target:
+                combo = getattr(actor, 'combo', None) if actor.info['tank_id'] == 10000100 else None
+                dash = getattr(actor, 'dash', None) if actor.info['tank_id'] == 10000111 else None
+                if options.aim and (getattr(actor, 'channel', None) or isinstance(vanish, dict) and vanish.get('slot') == 2
+                                    or isinstance(combo, dict) and combo['kind'] == 'r' or dash) and target:
                     command('handle', profile, 514, struct.pack('<Ihh', scene, tx, ty))
                 elif options.meet and ticks % options.meet < len(players) and target and abs(tx - x) + abs(ty - y) > 300:
                     walkable = match.arena.geometry.can_walk_to
