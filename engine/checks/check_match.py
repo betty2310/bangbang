@@ -206,7 +206,7 @@ CASES = (
     # prepares its skill or channels, a Gilgamesh throws its weapons, a Fire God leaps, and orbs
     # and burns exist.
     ('k07_players_map34', 'rust', f'--bots 0 --humans 6 --tanks {K07_PLAYERS} {K07_OPTIONS} --map 34 --inputs 1 '
-     '--seed c71 --meet 100 --seconds 80 --pause 2776 --reconnect 1691'),
+     '--seed c71 --meet 100 --seconds 80 --pause 1860 --reconnect 1691'),
     ('k07_players_map4_crystals', 'rust', f'--bots 0 --humans 4 --tanks {K07_PLAYERS_4} {K07_OPTIONS} --map 4 '
      '--inputs 1 --seed d71 --meet 100 --crystals --seconds 60 --pause 2765'),
     ('k07_bots_map34', 'rust', f'{K07_BOTS} --map 34 --inputs 3 --seed c72 --seconds 80 --pause 711'),
