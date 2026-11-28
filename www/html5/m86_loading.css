@@ -9,8 +9,19 @@
 .m86-loading-guild>img{flex:none;object-fit:contain;max-width:34px;max-height:34px}
 .m86-loading-map-title{font-weight:bold;text-align:center;line-height:22px;white-space:nowrap;text-shadow:1px 1px 2px #000}
 .m86-loading-ping{color:#0f0;font-size:12px;line-height:22px;text-align:left;text-shadow:0 1px 2px #000}
-.m86-loading-status{font-size:12px;line-height:18px;text-align:center;white-space:pre-line;text-shadow:0 1px 2px #003d75}
-.m86-loading-error{color:#fff4ad}
+.m86-loading-status{overflow:visible;isolation:isolate;text-align:center;white-space:nowrap;text-shadow:0 1px 2px #003d75}
+.m86-loading-status::before{content:'';position:absolute;inset:-6px -14px;border-radius:14px;background:radial-gradient(ellipse at center,#00447acc 0,#00447a66 55%,#00447a00 75%);z-index:-1}
+.m86-loading-big-percent{font:700 26px/32px Tahoma,Arial,sans-serif;color:#ffec3b;-webkit-text-stroke:1px #7a3b00;text-shadow:0 2px 0 #7a3b00,0 3px 4px #00000066}
+.m86-loading-pip{box-sizing:border-box;border-radius:50%;border:2px solid #9fd8ff;background:#003f6e;opacity:.7}
+.m86-loading-pip.m86-step-done{background:#7fe04a;border-color:#d6ffb8;opacity:1}
+.m86-loading-pip.m86-step-current{background:#ffec3b;border-color:#fff;opacity:1;box-shadow:0 0 6px #ffec3b;animation:m86-pip 1s ease-in-out infinite alternate}
+@keyframes m86-pip{to{box-shadow:0 0 1px #ffec3b}}
+@media (prefers-reduced-motion:reduce){.m86-loading-pip.m86-step-current{animation:none}}
+.m86-loading-step{font:700 13px/18px Tahoma,Arial,sans-serif;color:#fff}
+.m86-loading-detail{font-size:11px;line-height:16px;color:#cdeeff;overflow:hidden;text-overflow:ellipsis}
+.m86-loading-error .m86-loading-step{color:#fff4ad}
+.m86-loading-error .m86-loading-pip.m86-step-current{background:#ff6b5e;box-shadow:none;animation:none}
+.m86-loading-error .m86-loading-detail{color:#fff4ad}
 .m86-loading-exit.m8-button{font:12px Tahoma,Arial,sans-serif;min-width:0;padding:2px 8px;border:1px solid #9bdcff;background:#006ba8cc;box-shadow:inset 0 0 0 1px #00488a;border-radius:11px;color:#fff}
 .m86-loading-exit.m8-button:hover:not(:disabled){background:#1289c0}
 .m86-loading-chat{opacity:.86;font-size:12px}

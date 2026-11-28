@@ -12,6 +12,8 @@ import {localLoadPercent} from './m8_flow_state.js';
 const at=(node,x,y,w,h)=>{Object.assign(node.style,{position:'absolute',left:`${x}px`,top:`${y}px`});
   if(w!=null)node.style.width=`${w}px`;if(h!=null)node.style.height=`${h}px`;return node;};
 const finite=value=>typeof value==='number'&&Number.isFinite(value);
+const LOAD_STEPS=['Đọc dữ liệu trận','Tải hình ảnh và âm thanh','Chuẩn bị hiệu ứng','Vào trận'];
+const LOAD_STEP={catalog:0,assets:1,interface:2,graphics:2,'waiting-server':3,ready:3};
 
 export function loadingProgress(flow,accountId) {
   const native=flow?.nativeLoads?.[accountId];
@@ -109,7 +111,21 @@ export class M86LoadingView {
     this.enemy.hidden=true;this.enemy.setAttribute('aria-label','Đối thủ PvE');this.root.append(this.enemy);
     this.map=at(element('img',null,'m81-loading-map'),432,13.5,136,136);this.map.alt='Bản đồ';
     this.title=at(element('span',null,'m86-loading-map-title'),370,152.5,260,22);
-    this.status=at(element('div',null,'m86-loading-status'),385,411,230,58);this.status.setAttribute('role','status');
+    // Own load panel in the free column under the versus mark, with the same
+    // native bar art and size as the player cards.
+    this.status=at(element('section',null,'m86-loading-status'),430,352,140,112);
+    this.status.setAttribute('role','status');this.status.setAttribute('aria-label','Tiến độ tải trận của bạn');
+    this.statusPercent=at(element('span','0%','m86-loading-big-percent'),0,0,140,32);
+    this.statusBar=at(element('div',null,'m86-loading-bar'),4,36,132,16);
+    this.statusBar.setAttribute('role','progressbar');this.statusBar.setAttribute('aria-label','Tiến độ tải của bạn');
+    this.statusBar.setAttribute('aria-valuemin','0');this.statusBar.setAttribute('aria-valuemax','100');
+    this.statusFill=at(element('div',null,'m81-loading-progress'),1,1,0,14);this.statusFill.style.overflow='hidden';
+    this.statusFill.append(this.art('loading.progress',0,0,130,14));
+    this.statusBar.append(this.art('loading.progressTrack',0,0,132,16),this.statusFill);
+    this.steps=LOAD_STEPS.map((label,i)=>{const pip=at(element('span',null,'m86-loading-pip'),31+i*22,60,12,12);pip.title=label;return pip;});
+    this.statusStep=at(element('span','','m86-loading-step'),0,76,140,18);
+    this.statusDetail=at(element('span','','m86-loading-detail'),0,94,140,16);
+    this.status.append(this.statusPercent,this.statusBar,...this.steps,this.statusStep,this.statusDetail);
     this.exit=at(actionButton('Về sảnh',()=>ui.run(()=>ui.client.leaveRoom()),{className:'m86-loading-exit',testId:'m8-leave-loading'}),454,527,92,27);
     this.exit.title='Rời trận đang tải và về sảnh';
     this.root.append(this.map,this.title,this.status,this.exit);
@@ -204,20 +220,25 @@ export class M86LoadingView {
     const mapAsset=this.assets.get(map?.miniKey||(flow.mapId===19?'loading.map19Mini':''));
     if(mapAsset&&this.map.getAttribute('src')!==mapAsset.url)this.map.src=mapAsset.url;
     this.map.hidden=!mapAsset;setText(this.title,pve?.title||map?.name||(flow.mapId===19?'Robo':`Bản đồ ${flow.mapId??''}`));
-    const load=flow.localLoad;
-    const stage={catalog:'Đang đọc dữ liệu trận…',assets:'Đang tải hình ảnh và âm thanh…',interface:'Đang chuẩn bị giao diện…',graphics:'Đang chuẩn bị hiệu ứng…',
-      'waiting-server':'Đang chờ người chơi…',ready:'Sẵn sàng vào trận',error:'Không tải được trận'}[load?.stage]||'Đang chuẩn bị trận…';
-    let detail='';
-    if(load?.error)detail=load.error;
-    else if(['assets','interface','graphics'].includes(load?.stage)){
-      // Same percent this client reports to the room, so text and own bar agree.
-      const count=load.completed==null?'':load.stage==='graphics'?` · ${load.completed} / ${load.total} hình ảnh`:` · ${load.completed} tài nguyên`;
-      detail=`${localLoadPercent(load)}%${count}`;
-    } else if(load?.stage==='waiting-server'||load?.stage==='ready'){
-      const waiting=[...this.bars.keys()].filter(id=>id!==state.accountId&&loadingProgress(flow,id).loaded!==100).length;
-      detail=waiting?`Còn ${waiting} người chơi đang tải`:'Đang vào trận…';
-    }
-    setText(this.status,detail?stage+'\n'+detail:stage);
+    const load=flow.localLoad,step=LOAD_STEP[load?.stage]??0;
+    // Keep the shown percent monotonic per load attempt; the room bar never moves back either.
+    if(load?.token!==this.loadToken){this.loadToken=load?.token;this.shownPercent=0;}
+    const percent=load?.stage==='ready'?100:Math.max(this.shownPercent||0,load?localLoadPercent(load):0,
+      loadingProgress(flow,state.accountId).loaded??0);
+    this.shownPercent=percent;
+    this.statusFill.style.width=`${130*percent/100}px`;
+    this.statusBar.setAttribute('aria-valuenow',String(percent));setText(this.statusPercent,`${percent}%`);
+    this.steps.forEach((node,i)=>{node.classList.toggle('m86-step-done',i<step||load?.stage==='ready');
+      node.classList.toggle('m86-step-current',i===step&&load?.stage!=='ready');});
+    const waiting=[...this.bars.keys()].filter(id=>id!==state.accountId&&loadingProgress(flow,id).loaded!==100).length;
+    let title=['Đang đọc dữ liệu','Đang tải hình ảnh','Đang tạo hiệu ứng',waiting?'Đang chờ người chơi':'Đang vào trận'][step],detail='';
+    if(load?.error){title='Không tải được trận';detail=load.error;}
+    else if(load?.stage==='assets'&&load.completed)detail=`${load.completed} tệp đã tải`;
+    else if(load?.stage==='graphics'&&load.total)detail=`${load.completed} / ${load.total} hình`;
+    else if(step===3&&waiting)detail=`Còn ${waiting} người chơi đang tải`;
+    else if(step===3)detail='Tất cả đã sẵn sàng';
+    setText(this.statusStep,title);this.statusDetail.title=detail;
+    setText(this.statusDetail,detail);
     this.status.classList.toggle('m86-loading-error',!!load?.error);
     this.status.title=load?.completed!=null?`${load.completed} / ${load.total} tài nguyên đã tải và kiểm tra`:'';
     this.exit.disabled=!!state.play.busy;
