@@ -44,6 +44,13 @@ K01_PLAYERS = ','.join([THACH_SANH, LEGOLAS, TEDDY, GUNDAM, GUNDAM, PANDA, CHOPP
 K01_PLAYERS_4 = ','.join([LEGOLAS, THACH_SANH, GUNDAM, GUNDAM, GUNDAM, GUNDAM, CHOPPER, GUNDAM, GUNDAM, GUNDAM])
 K01_BOTS = '--policy legacy --tanks ' + ','.join([PANDA, CHOPPER, TEDDY, LEGOLAS, THACH_SANH] * 2)
 K01_BOTS_4 = '--policy legacy --tanks ' + ','.join([CHOPPER, PANDA, LEGOLAS, THACH_SANH, TEDDY] * 2)
+# The tanks of the batch k02 (bot kit bot_ai02): Groot, Hulu, Baymax and Athena.
+GROOT, HULU, BAYMAX, ATHENA = '10000002', '10000037', '10000073', '10000085'
+K02_OPTIONS = '--player-tanks --skill-targets --ally-skills --tank-targets'
+K02_PLAYERS = ','.join([HULU, BAYMAX, GROOT, GUNDAM, GUNDAM, GROOT, ATHENA, GUNDAM, GUNDAM, GUNDAM])
+K02_PLAYERS_4 = ','.join([BAYMAX, ATHENA, GUNDAM, GUNDAM, GUNDAM, HULU, GROOT, GUNDAM, GUNDAM, GUNDAM])
+K02_BOTS = '--policy legacy --tanks ' + ','.join([GROOT, HULU, BAYMAX, ATHENA] * 2 + [GROOT, HULU])
+K02_BOTS_4 = '--policy legacy --tanks ' + ','.join([ATHENA, BAYMAX, HULU, GROOT] * 2 + [ATHENA, BAYMAX])
 # Ten Gundams, the bots with the policy elite_v1 (Bot V3).
 ELITE = BOTS.replace('legacy', 'elite_v1')
 # (name, engine that must run the room, options of record_match.py)
@@ -91,6 +98,16 @@ CASES = (
     # The pause comes when a bot Panda prepares its Space on a target.
     ('k01_bots_map4', 'rust', f'{K01_BOTS_4} --map 4 --inputs 2 --seed c4 --humans 2 --player-tanks '
      '--difficulty nightmare,normal --skill-targets --crystals --pause 1064 --seconds 110'),
+    # Groot, Hulu, Baymax and Athena (batch k02). Each pause comes when a Hulu turret is alive and a
+    # Baymax prepares its flight or holds its tether.
+    ('k02_players_map34', 'rust', f'--bots 0 --humans 6 --tanks {K02_PLAYERS} {K02_OPTIONS} --map 34 --inputs 1 '
+     '--seed c31 --meet 100 --seconds 80 --pause 3262'),
+    ('k02_players_map4_crystals', 'rust', f'--bots 0 --humans 4 --tanks {K02_PLAYERS_4} {K02_OPTIONS} --map 4 '
+     '--inputs 1 --seed d31 --meet 100 --attack .8 --crystals --seconds 80 --pause 2542'),
+    ('k02_bots_map34', 'rust', f'{K02_BOTS} {K02_OPTIONS} --map 34 --inputs 2 --seed b1 --difficulty hard,nightmare '
+     '--meet 150 --seconds 75 --pause 1940'),
+    ('k02_bots_map4', 'rust', f'{K02_BOTS_4} {K02_OPTIONS} --map 4 --inputs 2 --seed b5 --humans 2 '
+     '--difficulty nightmare,normal --crystals --seconds 75 --pause 1312'),
     # Bots with the policy elite_v1: the team orders, the fights in contact, the held basic
     # attack, the route search of a bot that is off the grid, and a pause (the times move).
     ('elite_5v5_map34', 'rust', f'{ELITE} --map 34 --inputs 3 --seed b0'),
