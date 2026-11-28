@@ -154,36 +154,45 @@ def _player(object_id, camp, state):
 
 
 def _bots(state, room, battle):
-    """The bots of the room, and the level of the bots of each camp.
+    """The bots of the room, the level of the bots of each camp and the policy of each camp.
 
-    The Rust engine has the bots with the policy legacy (bot_ai.py) that have no build.
+    The Rust engine has the bots with the policies legacy (bot_ai.py) and elite_v1
+    (bot_elite.py) that have no build.
     """
     from bot_setup import room_bots
     bots = room_bots(state)
     if not bots:
-        return [], ('normal', 'normal')
+        return [], ('normal', 'normal'), ('legacy', 'legacy')
     if room.get('tank_test'):
         raise Unsupported('a tank test room')
     camp = room.get('camp', 1)
-    # bot_policy.policy_for: the policy of the camp, or else the policy of the room.
     policies = battle.get('bot_ai_camps')
     if policies is not None and not isinstance(policies, dict):
         raise Unsupported('a camp-policy map that is not valid')
-    items = []
-    for bot in bots:
-        side = bot.get('camp', camp if bot['side'] == 'allies' else 3 - camp)
+
+    def policy_for(side):
+        # bot_policy.policy_for: the policy of the camp, or else the policy of the room.
+        if room.get('room_type') == 4:
+            return 'legacy'
         policy = (policies or {}).get(side, (policies or {}).get(str(side)))
         if policy is None:
             policy = battle.get('bot_ai', 'legacy')
-        if policy != 'legacy':
+        if policy not in ('legacy', 'elite_v1'):
             raise Unsupported(f'bots with the policy {policy}')
+        return policy
+
+    items = []
+    for bot in bots:
+        side = bot.get('camp', camp if bot['side'] == 'allies' else 3 - camp)
+        policy_for(side)
         if bot.get('bot_loadout_version') or any(bot.get(key) for key in ('guild', 'crystals', 'military')):
             raise Unsupported('a bot with a build')
         items.append((int(bot['object_id']), int(side), int(bot['acct_id']), bot['name'], int(bot['tank_id']),
                       int(bot['tank_level']), int(bot.get('tank_strength', 0))))
     # bot_difficulty.level_for: JSON gives the camps as text.
     levels = battle.get('bot_difficulty_camps') or {}
-    return items, tuple(levels.get(str(side), levels.get(side, 'normal')) for side in (1, 2))
+    return (items, tuple(levels.get(str(side), levels.get(side, 'normal')) for side in (1, 2)),
+            tuple(policy_for(side) for side in (1, 2)))
 
 
 class _Info(dict):
@@ -289,7 +298,7 @@ class RustArena:
         members = state.get('multiplayer_players') or []
         if not members:
             raise Unsupported('a room that is not shared')
-        bots, bot_difficulty = _bots(state, room, battle)
+        bots, bot_difficulty, bot_policy = _bots(state, room, battle)
         definition = _definition(str(database_path()), map_id)
         if definition.get('robos') or definition.get('pve_barriers'):
             raise Unsupported(f'map {map_id} has robots or barriers')
@@ -319,7 +328,7 @@ class RustArena:
             air_drops=[tuple(point) for point in definition.get('air_drops', ())],
             players=players, seed_hex=seed, now=clock(),
             uid=battle.get('match_uuid') or f'local-pk-{self.scene_id}', ranked=bool(room.get('ranked')),
-            bots=bots, bot_difficulty=bot_difficulty)
+            bots=bots, bot_difficulty=bot_difficulty, bot_policy=bot_policy)
         self.pk = _Pk(self._rust)
         # The Python engine keeps these values in the dictionary of each bot, which is a
         # part of the saved state of the room.
@@ -341,11 +350,21 @@ class RustArena:
                 else TargetedPacket(mid, body, viewers=viewers, exclude=exclude)
                 for mid, body, viewers, exclude in items]
 
+    def _sync_bots(self):
+        # The Python engine keeps actor.info['hp'] of each bot up to date, and a player who
+        # binds again gets the bot dictionaries of state['bots'].
+        for ident, bot in self._bots.items():
+            bot['hp'] = self._rust.hp(ident)
+
     def tick(self):
-        return self._packets(self._rust.tick(self.clock()))
+        packets = self._packets(self._rust.tick(self.clock()))
+        self._sync_bots()
+        return packets
 
     def handle_for(self, object_id, mid, payload):
-        return self._packets(self._rust.handle_for(object_id, mid, bytes(payload), self.clock()))
+        packets = self._packets(self._rust.handle_for(object_id, mid, bytes(payload), self.clock()))
+        self._sync_bots()
+        return packets
 
     def finish(self, now):
         """pk_rules.finish(arena, now)."""
@@ -368,8 +387,7 @@ class RustArena:
 
     def dump(self):
         """battle_persistence.dump_arena(arena): a short text for the checkpoint column."""
-        for ident, bot in self._bots.items():
-            bot['hp'] = self._rust.hp(ident)  # As actor.info['hp'] of the Python engine.
+        self._sync_bots()
         return self._rust.dump()
 
     def rebase(self, delta):
