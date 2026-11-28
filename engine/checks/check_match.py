@@ -1,0 +1,126 @@
+"""Compare full matches of the Rust arena with the Python battle code.
+
+For each case, the check:
+1. records a match with the Python engine (record_match.py: no browser, no socket);
+2. replays the journal with the Python engine, which must give the same journal;
+3. replays the journal with BB_ENGINE=rust. The Rust engine must run the room, and the
+   packets must be the same: the packets of the room in the journal, and the bytes that
+   each player gets after the presentation step (the digest that the replay prints);
+4. compares what the two replays wrote to the database: the match history, the ratings
+   and the saved state of each player.
+
+The last cases are rooms that the Rust engine does not have the rules of. There, the
+server must use the Python engine, and the match must be the same.
+
+Usage:
+    python3 -I -B engine/checks/check_match.py [--keep DIRECTORY] [--only NAME]
+"""
+import argparse
+import concurrent.futures
+import os
+import sqlite3
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # Also works with python3 -I.
+import _engine
+
+HERE = Path(__file__).resolve().parent
+GUNDAMS = '--bots 0 --tanks 10000019,10000019'
+# (name, engine that must run the room, options of record_match.py)
+CASES = (
+    ('duel_map34', 'rust', f'{GUNDAMS} --humans 2 --map 34 --inputs 2 --seed 97 --origin-attacks --meet 200'),
+    ('duel_map4_reconnect_pause', 'rust',
+     f'{GUNDAMS} --humans 2 --map 4 --inputs 3 --seed e5 --origin-attacks --reconnect 5000 --pause 800'),
+    ('duel_crystals', 'rust', f'{GUNDAMS} --humans 2 --map 34 --inputs 2 --seed 11 --origin-attacks --meet 200 --crystals'),
+    ('four_players_level6_crystals', 'rust',
+     f'{GUNDAMS} --humans 4 --map 4 --inputs 1 --seed 12 --origin-attacks --meet 150 --crystals --level 6 --strength 0'),
+    ('six_players_reconnect_leave', 'rust',
+     f'{GUNDAMS} --humans 6 --map 34 --inputs 1 --seed 13 --meet 100 --level 3 --strength 4 --reconnect 4000 --leave 8000'),
+    ('ranked_forfeit', 'rust', f'{GUNDAMS} --humans 2 --map 34 --inputs 2 --seed 21 --meet 200 --ranked --forfeit 3000'),
+    ('ranked_four_players', 'rust', f'{GUNDAMS} --humans 4 --map 4 --inputs 1 --seed 22 --meet 150 --ranked --crystals'),
+    ('no_inputs_time_limit', 'rust', f'{GUNDAMS} --humans 2 --map 34 --inputs 0 --seed 31'),
+    # Rooms for the Python engine: bots, a tank that is not a Gundam, a map with other rules.
+    ('fallback_bots', 'python', '--map 34 --seconds 30 --seed 41'),
+    ('fallback_other_tank', 'python', '--bots 0 --tanks 10000019,10000053 --humans 2 --map 34 --seconds 30 --seed 42'),
+    ('fallback_other_map', 'python', f'{GUNDAMS} --humans 2 --map 19 --seconds 30 --seed 43'),
+)
+# What a match writes to the database. Columns with the time of the write are not here.
+RESULTS = ('SELECT profile_id,match_uuid,season_id,ended_ms,ranked,summary FROM match_history ORDER BY 1,2',
+           'SELECT season_id,entry_key,rating,played,wins,losses,draws FROM rank_entries ORDER BY 1,2',
+           'SELECT profile_id,state FROM worlds ORDER BY 1',
+           'SELECT room_id,match_uuid,phase,state FROM multiplayer_matches ORDER BY 1')
+
+
+def run(command, **environment):
+    env = dict(os.environ, **environment)
+    env.pop('BB_DATABASE', None)
+    if 'BB_ENGINE' not in environment:
+        env.pop('BB_ENGINE', None)
+    done = subprocess.run([sys.executable, '-I', '-B', *map(str, command)], env=env, capture_output=True, text=True)
+    return done.returncode, [line for line in (done.stdout + done.stderr).splitlines() if not line.startswith('[combat]')]
+
+
+def results(database):
+    db = sqlite3.connect(database)
+    try:
+        return [db.execute(query).fetchall() for query in RESULTS]
+    finally:
+        db.close()
+
+
+def check(case, directory, library):
+    """The failure of one case as text, or None."""
+    name, engine, options = case
+    out = directory / name
+    status, lines = run([HERE / 'record_match.py', out, *options.split()])
+    if status or not (out / 'journal.jsonl').is_file():
+        return 'the recorder failed: ' + ' | '.join(lines[-3:])
+    replay = [_engine.REPO / 'server' / 'battle_replay.py', out / 'journal.jsonl', '--database', out / 'start.sqlite3']
+    status, lines = run([*replay, '--save-database', out / 'python.sqlite3'])
+    if status or not lines[-1].startswith('IDENTICAL'):
+        return 'the Python replay is different: ' + ' | '.join(lines[-4:])
+    delivered = next(line for line in lines if line.startswith('delivered'))
+    extra = ['--require-rust'] if engine == 'rust' else []
+    status, lines = run([*replay, '--save-database', out / 'rust.sqlite3', *extra], BB_ENGINE='rust', BB_ENGINE_LIB=library)
+    if status or not lines[-1].startswith('IDENTICAL'):
+        return 'the replay with BB_ENGINE=rust is different: ' + ' | '.join(line[:300] for line in lines[-5:])
+    if delivered not in lines:
+        return ('the players get different bytes: ' + delivered + ' | '
+                + next((line for line in lines if line.startswith('delivered')), 'no digest'))
+    used = '1 room(s) on the Rust engine, 0 on the Python engine' if engine == 'rust' else \
+        '0 room(s) on the Rust engine, 1 on the Python engine'
+    if not any(used in line for line in lines):
+        return f'the room did not use the {engine} engine: ' + ' | '.join(lines[:3])
+    ours, theirs = results(out / 'rust.sqlite3'), results(out / 'python.sqlite3')
+    for query, a, b in zip(RESULTS, ours, theirs):
+        if a != b:
+            return f'the database results are different: {query}'
+    if not theirs[0] and 'fallback' not in name:
+        return 'the match wrote no match history, so the case did not test the settlement'
+    return None
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--keep', type=Path, help='keep the journals and the databases in this directory')
+    parser.add_argument('--only', help='run only the case with this name')
+    args = parser.parse_args()
+    engine = _engine.load_engine()
+    if 'arena' not in engine.PARTS:
+        print('match: SKIPPED, this build has no arena')
+        return
+    cases = [case for case in CASES if args.only in (None, case[0])]
+    with tempfile.TemporaryDirectory(prefix='bb-match-') as scratch:
+        directory = args.keep or Path(scratch)
+        directory.mkdir(parents=True, exist_ok=True)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 1) as pool:
+            outcomes = list(pool.map(lambda case: check(case, directory, engine.__file__), cases))
+    failures = [f'{case[0]}: {failure}' for case, failure in zip(cases, outcomes) if failure]
+    _engine.report('match', len(cases), failures)
+
+
+if __name__ == '__main__':
+    main()

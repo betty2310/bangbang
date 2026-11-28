@@ -5,7 +5,9 @@ The BangBang battle engine in Rust. It will replace the Python battle code of
 code it replaces, bit for bit, because packets, saved battles and battle journals
 hold those results.
 
-The Python server does not load this engine yet. Players see no change.
+The server uses the Python engine unless `BB_ENGINE=rust` is set. Then the Rust arena
+runs the rooms that it has all the rules of, and the Python engine runs all other
+rooms. See "The arena and `BB_ENGINE`".
 
 ## Parts
 
@@ -18,10 +20,36 @@ The Python server does not load this engine yet. Players see no change.
 | Geometry | `src/geometry.rs` | `server/combat_geometry.py`, `server/battle_map.py`, `server/native/geometry.cpp`, `math.dist`, `math.hypot` |
 | Packets | `src/protocol.rs` | `server/combat_protocol.py`, `sixcube_server._frame`, `struct.pack` |
 | Tables | `src/tables.rs` | `server/combat_data.py` (the caller passes the rows; the engine does not open SQLite) |
+| Arena | `src/arena/` | `BattleArena` and `TankActions` of `server/battle_runtime.py`, `gundam_actions.py`, `map_objects.py`, `pk_rules.py`, `battle_entry.py`, `resume_packets` of `battle_persistence.py`, for the rooms below |
 
 Each part has one Cargo feature. The `python` feature adds the PyO3 bindings that the
 checks use. The parts have no clock, no sockets and no database access: the caller
 passes each input.
+
+## The arena and `BB_ENGINE`
+
+`BB_ENGINE=python` (the default) uses `battle_runtime.BattleArena` for all rooms.
+`BB_ENGINE=rust` uses the Rust arena for a shared room when all of these are true:
+
+- the map is 4 or 34 (walls, ordinary obstacles, repair boxes and air drops only);
+- each tank is a Gundam (10000019), at any level and strengthening level;
+- the room has no bots;
+- no player has a guild build or a booster build. Crystals and the military rank are in
+  the engine.
+
+For all other rooms, and when the library is not built, the server uses the Python
+engine and writes the cause to the log. `server/rust_arena.py` makes this decision at
+the start of a room. A room does not change its engine after its start.
+
+The Rust arena replaces the Python `BattleArena` only. The Python `BattleService`
+(`server/multiplayer_battle.py`) keeps the rooms, the clock, the mailboxes, SQLite and
+the settlement. It gives the arena the time in each call.
+
+The server reads the library from `BB_ENGINE_LIB`, or from `$CARGO_TARGET_DIR/release`,
+or from `engine/target/release`.
+
+The checkpoint text that a Rust arena writes to `multiplayer_matches.arena` is a short
+summary, not the Python object graph. The server reads that column for no shared room.
 
 ## Build
 
@@ -38,7 +66,18 @@ cargo build --release
 Each check compares one part with the Python code on 100,000 random cases and prints
 one result line. It stops with status 1 at a difference. Python 3.13 is necessary,
 and the geometry check needs the C++ backend of the server in `server/native`.
-All checks together take about 80 seconds.
+All checks together take about 2.5 minutes.
+
+`check_match.py` compares full matches. For each case it records a match with the
+Python engine (`record_match.py`, without a browser), replays the journal with
+`BB_ENGINE=rust`, and compares each packet that each player gets and each result that
+the match writes to the database. Some cases are rooms that must use the Python engine.
+
+To replay a journal of a real match with the Rust arena:
+
+```sh
+BB_ENGINE=rust python3 -I -B server/battle_replay.py JOURNAL.jsonl --database SAVE.sqlite3 --require-rust
+```
 
 ```sh
 cd engine
