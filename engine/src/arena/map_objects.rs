@@ -279,6 +279,7 @@ fn rebuild_geometry(arena: &mut Arena) {
     // The routes and the other results that the bots keep are for the old walls.
     arena.nav.clear_caches();
     arena.bot_caches.clear();
+    arena.geometry_version += 1;
     for brain in arena.bot_brains.values_mut() {
         brain.repath_at = 0;
         brain.path.clear();

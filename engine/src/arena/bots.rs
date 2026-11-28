@@ -272,7 +272,13 @@ fn think(arena: &mut Arena, i: usize, brain: &mut Brain, now: Ms) -> R<Vec<Out>>
     if now >= brain.notice_at {
         // The bot acts on the observation before this one, then looks for the next decision.
         let seen = std::mem::take(&mut brain.observations);
+        let geometry = arena.geometry_version;
         packets.extend(decide(arena, i, brain, &seen, now)?);
+        // `rebuild_geometry` resets all brains; this brain is out of `bot_brains` now.
+        if arena.geometry_version != geometry {
+            brain.repath_at = 0;
+            brain.path.clear();
+        }
         evade(arena, i, brain, now);
         brain.observations = observe(arena, i, &seen, now)?;
         brain.bullets = observe_bullets(arena, i, now);

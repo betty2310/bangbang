@@ -713,6 +713,9 @@ pub struct Arena {
     /// `arena.navigation`: the caches of the walk grid, for the routes of the bots.
     pub(crate) nav: Navigation,
     pub(crate) bot_caches: bots::Caches,
+    /// The count of `rebuild_geometry` calls: a bot that destroys an obstacle in its
+    /// own decision plans its route again, as the other bots do.
+    pub(crate) geometry_version: u64,
 }
 
 const BUFF_TABLE: &str = "BuffTemplate_table.xml";
@@ -829,6 +832,7 @@ impl Arena {
             bot_brains: Dict::new(),
             nav: Navigation::new(),
             bot_caches: bots::Caches::default(),
+            geometry_version: 0,
         };
         // The owner has the first start point of its camp.
         let mut indices = [0usize; 2];
