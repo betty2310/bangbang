@@ -68,6 +68,16 @@ export function battleActorEntities(catalog, state) {
     .filter(object => aiNpcTemplate(catalog, object))];
 }
 
+/** actorAppearance once per actor per frame. A frame draws the actor, cleans
+ * its timelines and syncs its engine sound from the same unchanged state. */
+function frameAppearance(view, actor, state) {
+  const known = view.frameAppearances?.get(actor);
+  if (known) return known;
+  const value = actorAppearance(view.prepared.catalog, actor, state);
+  if (actor) view.frameAppearances?.set(actor, value);
+  return value;
+}
+
 /** Renderer and HUD. All health, deaths, targets and outcomes come from packets. */
 export class BattleView {
   async prepareSceneGraphics(prepared,scene,progress){
@@ -80,6 +90,7 @@ export class BattleView {
     await this.surface.prepareTextures(prepared.graphicsWarmUrls,this.store.images,
       {current,progress,maxBytes:this.store.maxDecodedBytes});
     if(!current())throw new DOMException('Đợt tải trận đã thay đổi.','AbortError');
+    this.warmedSceneGeneration=sceneGeneration;
     return prepared;
   }
   constructor(client, store, run) {
@@ -90,6 +101,13 @@ export class BattleView {
       this.input.releaseAll(); this.message(event?.reason === 'webgl-restoration-failed'
         ? 'Chưa khôi phục được hình ảnh. Chọn Cài đặt → Đồ họa → Tương thích để kết nối lại.'
         : 'Bề mặt hiển thị đang khôi phục; hãy bấm vào bản đồ sau khi tải lại.');
+    }, onTextureUploaded: image => store.releaseDecoded?.(image),
+    onSourceMissing: image => store.reviveImage?.(image),
+    onContextRestored: async () => {
+      await store.restoreReleasedImages?.();
+      // Upload again outside the battle frames, once the surface is usable.
+      setTimeout(() => this.surface.prepareTextures([...store.images.keys()], store.images,
+        {maxBytes: store.maxDecodedBytes}).catch(() => {}), 0);
     }});
     this.canvas = this.surface.canvas;
     this.frameLimiter = new FrameLimiter(); this.perfOverlay = new PerfOverlay(this, $('battle-stage'));
@@ -98,9 +116,16 @@ export class BattleView {
     this.roboInputLife = null; this.roboSoundWanted = true;
     this.shake = new NativeScreenShake(); this.shakeOffset = {x: 0, y: 0};
     this.linkFrames = new Map(); this.linkDiagnostics = []; this.mapNpcDiagnostics = new Map();
-    this.drawnResources = new Map();
+    this.drawnResources = new Map(); this.frameAppearances = new Map();
     this.audio = new NativeBattleAudio(store, () => this.soundSpace());
     store.onEvictImage = image => this.surface.releaseTexture(image);
+    // While a scene loads, upload each page when its decode ends, so the
+    // decoded copies are released one by one and not all held until the end.
+    // In a battle a page uploads at its first draw: many pages are loaded for
+    // skills that are never used, and their upload would only cost frame time.
+    store.onImageReady = image => {
+      if (store.sceneGeneration !== this.warmedSceneGeneration) this.surface.warm(image);
+    };
     this.combatSeen = null; this.effects = new BattleEffects(store,
       (source, position, options) => this.playSound(source, position, options),
       (type, owner, now, position) => {
@@ -272,7 +297,7 @@ export class BattleView {
       this.postmatch.reset();
       this.audio.stopAll(); this.shake.reset(); this.shakeOffset = {x: 0, y: 0};
       this.linkFrames.clear(); this.linkDiagnostics = []; this.mapNpcDiagnostics.clear();
-      this.drawnResources.clear();
+      this.drawnResources.clear(); this.frameAppearances.clear();
       if (this.store.sceneId != null) this.store.releaseScene?.();
       this.surface.dispose();
     }
@@ -392,7 +417,7 @@ export class BattleView {
       this.effects.consume(events, state, this.geometry);
       this.effects.announcer.tick(now);
       this.shakeOffset = this.shake.sample(now);
-      this.store.beginFrame?.(); this.linkDiagnostics = [];
+      this.store.beginFrame?.(); this.linkDiagnostics = []; this.frameAppearances.clear();
       this.audio.sample();
       const liveBuffKeys = new Set([...Object.values(state.actors), ...Object.values(state.objects)]
         .flatMap(actor => nativeHaloBuffVector(actor, state, this.prepared)
@@ -455,7 +480,7 @@ export class BattleView {
         const [id, epoch, change] = String(key).split(':').map(Number);
         const actor = state.actors[String(id)] || state.objects[String(id)];
         if (!liveActorIds.has(id) || actor?.lifeEpoch !== epoch
-            || (actorAppearance(this.prepared.catalog, actor, state).transition?.sequence ?? 0) !== change) this.bodyTimelines.delete(key);
+            || (frameAppearance(this, actor, state).transition?.sequence ?? 0) !== change) this.bodyTimelines.delete(key);
       }
       for (const records of [this.nativeBodies, this.nativeStatuses, this.nativeSpeedTrails, this.nativeCannons,this.companionClocks,this.controlFx.trackers]) for (const key of records.keys()) {
         const [id, epoch] = String(key).split(':').map(Number);
@@ -781,7 +806,7 @@ export class BattleView {
 
   drawActor(actor, state, now) {
     const catalog = this.prepared.catalog;
-    const {visualBaseExternalId: baseExternalId, externalId: external, appearance, transition, shadow} = actorAppearance(catalog, actor, state);
+    const {visualBaseExternalId: baseExternalId, externalId: external, appearance, transition, shadow} = frameAppearance(this, actor, state);
     if (!appearance) { this.store.recordMissing(`appearance:${external}`, 'binding_absent'); return; }
     const position = visualPosition(actor, now);
     const inheritedFacing = shadow && actor.verifiedPosition?.source === 'snapshot';
@@ -973,7 +998,7 @@ export class BattleView {
     const npc = (object.objectId >>> 26) === 3 && BattleView.prototype.mapNpcTemplate.call(this, object);
     if (npc) return Number(npc.raw.nSortWeight) || 0;
     const catalog = this.prepared.catalog;
-    const external = actorAppearance(catalog, object, this.client?.combat).baseExternalId;
+    const external = frameAppearance(this, object, this.client?.combat).baseExternalId;
     // CTank.initTankEquip installs the base sort weight before initBuff;
     // changeTankOutlook replaces components without changing that weight.
     return Number(catalog.appearances[String(external)]?.raw.nSortWeight) || 0;
@@ -1105,7 +1130,7 @@ export class BattleView {
   syncEngineSounds(actors, state, now) {
     const active = new Set();
     for (const actor of actors) {
-      const {appearance} = actorAppearance(this.prepared.catalog, actor, state);
+      const {appearance} = frameAppearance(this, actor, state);
       const engine = appearance?.engine, sound = engine?.resources?.strReuseB || engine?.resources?.engineSound;
       if (!sound) continue;
       const loopId = `${actor.objectId}:${actor.lifeEpoch}:engine:${engine.componentId}`;
@@ -1171,8 +1196,10 @@ export class BattleView {
 
   drawMinimap(actors, self, now) {
     const c = this.context, size = 112, left = this.width - size - 12, top = this.height - size - 12;
-    const image = this.store.image(this.prepared.map.background);
-    c.globalAlpha = .9; c.drawImage(image, left, top, size, size); c.globalAlpha = 1;
+    // A 2D canvas reads pixels, and the page may be on the GPU only.
+    const background = this.prepared.map.background;
+    const image = this.store.pixelImage ? this.store.pixelImage(background) : this.store.image(background);
+    if (image) { c.globalAlpha = .9; c.drawImage(image, left, top, size, size); c.globalAlpha = 1; }
     c.strokeStyle = '#a9bbc5'; c.lineWidth = 1; c.strokeRect(left, top, size, size);
     const scale = size / this.geometry.width;
     c.strokeStyle = '#e3f9ff'; c.strokeRect(left + (this.camera.x - this.width / this.camera.zoom / 2) * scale,

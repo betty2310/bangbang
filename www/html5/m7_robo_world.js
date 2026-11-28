@@ -103,7 +103,9 @@ export class RoboWorld {
     const vipLevel = Number(actor.vipLevel) || 0, offset = this.catalog?.vip?.superOffset || 100;
     const vip = !ai && vipLevel > 0
       ? this.catalog?.vip?.[vipLevel >= offset ? 'super' : 'normal']?.[String(vipLevel % offset)] : null;
-    const vipImage = this.image(vip);
+    // The label canvas reads the icon's pixels, so it needs the decoded copy.
+    const vipImage = vip ? this.view.store.pixelImage(vip) : null;
+    if (vip && !vipImage) this.view.store.requestImage(vip);
     const key = `name:${text}:${color}:${vipImage ? vip.sha256 : ''}`;
     if (!this.textures.has(key)) {
       const image = document.createElement('canvas'), c = image.getContext('2d');
@@ -241,9 +243,12 @@ export class RoboWorld {
     const map = this.catalog?.maps?.[String(state.mapId)], background = this.image(map?.minimap);
     if (!background || !self) return;
     const left = 0, top = view.height - 211, size = 200;
-    const screenImage = (image, x, y, width = image.width, height = image.height) =>
-      surface.draw(image, {sw: image.width, sh: image.height, x: x + width / 2,
+    const screenImage = (image, x, y, width, height) => {
+      const source = surface.sourceSize(image);
+      width ??= source.width; height ??= source.height;
+      surface.draw(image, {sw: source.width, sh: source.height, x: x + width / 2,
         y: y + height / 2, width, height});
+    };
     screenImage(background, left, top, size, size);
     const sx = size / view.geometry.width, sy = size / view.geometry.height;
     const camera = view.roboCamera.snapshot();

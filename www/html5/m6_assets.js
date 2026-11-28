@@ -165,12 +165,16 @@ export class M6Assets extends BattleAssets {
     this.runtimeTasks = new Map(); this.sceneGeneration = 0; this.sceneId = null;
     this.decodedBytes = 0; this.audioBytes = 0; this.peakDecodedBytes = 0;
     this.integrityChecks = 0; this.integrityFailures = 0; this.releases = 0;
-    this.decodeAudio = null; this.onEvictImage = () => {};
+    this.decodeAudio = null; this.onEvictImage = () => {}; this.onImageReady = () => {};
     this.activeLogical = new Set(); this.pending = 0;
     this.pinnedUrls = new Set(); this.frameIndex = 0; this.evictions = 0;
     this.reservedDecodedBytes = 0; this.imageMisses = 0; this.retryAt = new Map();
     this.abortController = new AbortController();
     this.catalogSha256 = null; this.catalogBytes = 0;
+    // A page whose texture is uploaded keeps no decoded copy (see
+    // releaseDecoded). decodedBytes still counts it, so maxDecodedBytes
+    // limits texture memory; releasedBytes is the part that is on the GPU only.
+    this.imageUrls = new WeakMap(); this.keepDecodedUrls = new Set(); this.releasedBytes = 0;
   }
 
   async loadCatalog({refresh = false} = {}) {
@@ -308,11 +312,14 @@ export class M6Assets extends BattleAssets {
         this.recordMissing(asset, 'decoded_memory_limit');
         throw new Error('Đội hình cần nhiều bộ nhớ ảnh hơn giới hạn hiện tại. Hãy đóng trận và tải lại.');
       }
-      this.images.set(asset.url, image);
-      this.imageMeta.set(asset.url, {sha256: asset.sha256, decodedBytes: bytes, bytes: data.byteLength,
-        lastFrame: -1, loadedAt: performance.now()});
+      this.images.set(asset.url, image); this.imageUrls.set(image, asset.url);
+      this.imageMeta.set(asset.url, {asset, sha256: asset.sha256, decodedBytes: bytes, bytes: data.byteLength,
+        lastFrame: -1, loadedAt: performance.now(), released: false, decoding: null});
       this.decodedBytes += bytes; this.bytesLoaded += data.byteLength;
       this.peakDecodedBytes = Math.max(this.peakDecodedBytes, this.decodedBytes);
+      // The renderer can upload the page now, which releases the decoded copy.
+      // An image for a 2D canvas reader needs no texture.
+      if (!this.keepDecodedUrls.has(asset.url)) this.onImageReady(image);
       return image;
     })();
     this.imageTasks.set(asset.url, task);
@@ -331,8 +338,74 @@ export class M6Assets extends BattleAssets {
     const image = this.images.get(url), meta = this.imageMeta.get(url);
     if (image) { this.onEvictImage(image); image.close?.(); }
     this.decodedBytes = Math.max(0, this.decodedBytes - (meta?.decodedBytes || 0));
+    if (meta?.released) this.releasedBytes = Math.max(0, this.releasedBytes - meta.decodedBytes);
     this.images.delete(url); this.imageMeta.delete(url);
     if (image) this.evictions += 1;
+  }
+
+  /** The renderer calls this after it uploaded an image to a GPU texture.
+   * The decoded copy is then a second copy of the same pixels (64 MB for a
+   * 4096² page), so close it. The closed bitmap stays as the cache entry and
+   * as the key of its texture. */
+  releaseDecoded(image) {
+    const url = this.imageUrls.get(image), meta = url && this.imageMeta.get(url);
+    if (!meta || meta.released || this.images.get(url) !== image || this.keepDecodedUrls.has(url)) return false;
+    image.close(); meta.released = true; this.releasedBytes += meta.decodedBytes;
+    return true;
+  }
+
+  /** Decodes a released image again and puts it in the same cache entry. */
+  decodeAgain(url) {
+    const meta = this.imageMeta.get(url);
+    if (!meta?.released) return Promise.resolve();
+    return meta.decoding ||= (async () => {
+      const generation = this.sceneGeneration;
+      try {
+        // The browser HTTP cache serves the bytes; binary() checks the hash again.
+        const data = await this.binary(meta.asset);
+        const image = await createImageBitmap(new Blob([data]), {premultiplyAlpha: 'premultiply'});
+        if (generation !== this.sceneGeneration || this.imageMeta.get(url) !== meta) { image.close(); return; }
+        this.onEvictImage(this.images.get(url)); // The texture of the closed bitmap.
+        this.images.set(url, image); this.imageUrls.set(image, url);
+        meta.released = false; this.releasedBytes = Math.max(0, this.releasedBytes - meta.decodedBytes);
+      } finally { meta.decoding = null; }
+    })();
+  }
+
+  /** The renderer found a released image without a texture, for example
+   * after it deleted its textures. Decode the image again for a later frame. */
+  reviveImage(image) {
+    const url = this.imageUrls.get(image);
+    if (url && this.images.get(url) === image) this.decodeAgain(url).catch(() => {});
+  }
+
+  /** After a lost graphics context the textures are gone, and a released
+   * image has no pixels to upload again. Rejects if an image cannot return. */
+  async restoreReleasedImages() {
+    const urls = [...this.imageMeta].filter(([, meta]) => meta.released).map(([url]) => url);
+    const failed = (await Promise.allSettled(urls.map(url => this.decodeAgain(url))))
+      .filter(result => result.status === 'rejected');
+    if (failed.length) throw new Error(`Không giải mã lại được ${failed.length} ảnh sau khi khôi phục hình ảnh.`);
+  }
+
+  /** The image for a reader that draws it on a 2D canvas, which needs the
+   * decoded pixels. Returns null until they are ready; a released image is
+   * decoded again and then stays decoded. */
+  pixelImage(asset) {
+    if (!asset?.url) return null;
+    this.keepDecodedUrls.add(asset.url);
+    if (!this.imageMeta.get(asset.url)?.released) return this.image(asset);
+    this.decodeAgain(asset.url).catch(() => {});
+    return null;
+  }
+
+  /** Loads an image for a 2D canvas reader. See pixelImage. */
+  async loadPixelImage(asset) {
+    if (!asset?.url) throw new Error('Ảnh chưa có đường dẫn đã đối chiếu.');
+    this.keepDecodedUrls.add(asset.url);
+    await this.loadImage(asset);
+    await this.decodeAgain(asset.url);
+    return this.images.get(asset.url) || null;
   }
 
   makeRoom(bytes) {
@@ -497,11 +570,13 @@ export class M6Assets extends BattleAssets {
     this.audio.clear(); this.audioBytes = 0; this.bytesLoaded = 0; this.activeLogical.clear();
     this.reservedDecodedBytes = 0; this.pending = 0;
     this.pinnedUrls.clear(); this.retryAt.clear(); this.frameIndex = 0;
+    this.keepDecodedUrls.clear(); this.releasedBytes = 0;
     this.releases += 1;
   }
 
   stats() {
-    return {...super.stats(), decodedImageBytes: this.decodedBytes, decodedAudioBytes: this.audioBytes,
+    return {...super.stats(), decodedImageBytes: this.decodedBytes, releasedImageBytes: this.releasedBytes,
+      decodedAudioBytes: this.audioBytes,
       maxDecodedImageBytes: this.maxDecodedBytes, peakDecodedImageBytes: this.peakDecodedBytes,
       integrityChecks: this.integrityChecks, integrityFailures: this.integrityFailures,
       catalogSha256: this.catalogSha256, catalogBytes: this.catalogBytes,

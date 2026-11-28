@@ -271,9 +271,11 @@ export class ControlEffects {
     let drawn = false;
     if (item.icon) {
       const image = view.store.image(item.icon);
-      if (image?.width) {
+      // An icon whose decoded copy was released after its upload reports width 0.
+      const source = image && view.surface.sourceSize(image);
+      if (source?.width) {
         const pos = view.screenPoint(cx, cy), zoom = view.camera.zoom;
-        view.surface.draw(image, {sw: image.width, sh: image.height, x: pos.x, y: pos.y,
+        view.surface.draw(image, {sw: source.width, sh: source.height, x: pos.x, y: pos.y,
           width: 16 * zoom, height: 16 * zoom, alpha});
         drawn = true;
       } else view.store.requestImage?.(item.icon);

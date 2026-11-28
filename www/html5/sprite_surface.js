@@ -17,8 +17,9 @@ export function saveRendererPreference(value, storage) {
 }
 
 export class SpriteSurface {
-  constructor(canvas, {forceCanvas = false, onContextLost = () => {}} = {}) {
-    this.canvas = canvas;
+  constructor(canvas, {forceCanvas = false, onContextLost = () => {}, onContextRestored = async () => {},
+    onTextureUploaded = () => {}, onSourceMissing = () => {}} = {}) {
+    this.canvas = canvas; this.onTextureUploaded = onTextureUploaded; this.onSourceMissing = onSourceMissing;
     this.width = 1; this.height = 1; this.drawCalls = 0; this.textureBytes = 0;
     this.textures = new Map(); this.lost = false; this.fallbackReason = forceCanvas ? 'user-compatibility' : null;
     this.uploadStats={count:0,bytes:0,totalMs:0,maxMs:0,warmCount:0,warmBytes:0,warmMs:0};
@@ -47,11 +48,15 @@ export class SpriteSurface {
       canvas.addEventListener('webglcontextlost', event => {
         event.preventDefault(); this.lost = true; this.colorFilters?.dispose({lost: true}); onContextLost();
       });
-      canvas.addEventListener('webglcontextrestored', () => {
+      canvas.addEventListener('webglcontextrestored', async () => {
         try {
           this.textures.clear(); this.textureBytes = 0; this.initializeGL();
-          this.lost = false; this.restoreError = null; this.readDriverInfo();
+          this.readDriverInfo();
           this.resize(this.width, this.height, this.pixelRatio || 1);
+          // The owner brings back sources it released after their upload.
+          // Stay "lost" until then, so no frame draws with missing pages.
+          await onContextRestored();
+          this.lost = false; this.restoreError = null;
         } catch {
           // Keep the DOM/settings usable if this driver cannot restore. The
           // compatibility selector reconnects on a fresh Canvas2D surface.
@@ -175,25 +180,43 @@ export class SpriteSurface {
     }
   }
 
-  texture(image, {warm=false}={}) {
-    let value = this.textures.get(image);
-    if (value) return value;
+  /** Pixel size of a draw source. A source whose decoded copy was released
+   * after its upload reports width 0 itself, so its texture keeps the size. */
+  sourceSize(image) {
+    return this.textures.get(image)
+      || {width: image.naturalWidth || image.width, height: image.naturalHeight || image.height};
+  }
+
+  /** The texture of a source and its size; uploads the source on first use. */
+  textureEntry(image, {warm=false}={}) {
+    const known = this.textures.get(image);
+    if (known) return known;
     const width = image.naturalWidth || image.width, height = image.naturalHeight || image.height;
     if (width > this.maxTextureSize || height > this.maxTextureSize) {
       throw new Error(`Ảnh ${width}×${height} vượt giới hạn texture của trình duyệt.`);
     }
     const gl = this.gl, begun=performance.now();
-    value = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, value);
+    const value = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, value);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
-    this.textures.set(image, value); this.textureBytes += width * height * 4;
+    const entry = {texture: value, width, height};
+    this.textures.set(image, entry); this.textureBytes += width * height * 4;
     const elapsed=performance.now()-begun,bytes=width*height*4,s=this.uploadStats;
     s.count++;s.bytes+=bytes;s.totalMs+=elapsed;s.maxMs=Math.max(s.maxMs,elapsed);
     if(warm){s.warmCount++;s.warmBytes+=bytes;s.warmMs+=elapsed;}
-    return value;
+    // texImage2D copied the pixels, so the owner can drop its decoded copy.
+    this.onTextureUploaded(image);
+    return entry;
+  }
+
+  /** Uploads a source outside a frame, if the surface can take it now. */
+  warm(image) {
+    if (!this.gl || this.lost || !image?.width) return;
+    // A source that cannot upload fails again at its first draw, which reports it.
+    try { this.textureEntry(image, {warm: true}); } catch { /* See above. */ }
   }
 
   async prepareTextures(urls,images,{current=()=>true,progress=()=>{},
@@ -206,9 +229,9 @@ export class SpriteSurface {
     const queue=[];
     for(const url of new Set(urls||[])){
       const image=images.get(url);if(!image)continue;
-      const size=(image.naturalWidth||image.width)*(image.naturalHeight||image.height)*4;
       if(this.textures.has(image))continue;
-      if(bytes+size>maxBytes){result.skipped++;continue;}
+      const size=(image.naturalWidth||image.width)*(image.naturalHeight||image.height)*4;
+      if(!size||bytes+size>maxBytes){result.skipped++;continue;}
       bytes+=size;queue.push({url,image,size});
     }
     let index=0;progress({stage:'graphics',completed:0,total:queue.length});
@@ -223,7 +246,7 @@ export class SpriteSurface {
       do{
         const item=queue[index++];
         if(images.get(item.url)!==item.image){result.skipped++;continue;}
-        this.texture(item.image,{warm:true});result.count++;result.bytes+=item.size;
+        this.textureEntry(item.image,{warm:true});result.count++;result.bytes+=item.size;
       }while(index<queue.length&&performance.now()-batch<batchMs);
       this.gl.flush();progress({stage:'graphics',completed:index,total:queue.length});
     }
@@ -234,9 +257,11 @@ export class SpriteSurface {
 
   draw(image, {sx = 0, sy = 0, sw, sh, x, y, width = sw, height = sh,
     rotation = 0, alpha = 1, flipX = false, flipY = false, additive = false, matrix = null, bitmapSmoothing}) {
-    // An evicted atlas page is a closed ImageBitmap of width 0. Skip it; an
-    // upload from it would throw and stop the whole battle view.
-    if (!image || !image.width || !sw || !sh || !width || !height || alpha <= 0 || this.lost) return;
+    if (!image || !sw || !sh || !width || !height || alpha <= 0 || this.lost) return;
+    // A closed ImageBitmap has width 0. It draws from its texture if it was
+    // released after the upload. An evicted page has no texture: skip it,
+    // because an upload from it would throw and stop the whole battle view.
+    if (!image.width && !this.textures.has(image)) { this.onSourceMissing(image); return; }
     x = x * this.transform.scale + this.transform.x; y = y * this.transform.scale + this.transform.y;
     width *= this.transform.scale; height *= this.transform.scale;
     const options = {sx, sy, sw, sh, x, y, width, height, rotation, alpha, flipX, flipY, additive, matrix,
@@ -258,7 +283,7 @@ export class SpriteSurface {
       c.drawImage(image, sx, sy, sw, sh, -width / 2, -height / 2, width, height); c.restore();
       return;
     }
-    const gl = this.gl, iw = image.naturalWidth || image.width, ih = image.naturalHeight || image.height;
+    const gl = this.gl, entry = this.textureEntry(image), iw = entry.width, ih = entry.height;
     const cos = Math.cos(rotation), sin = Math.sin(rotation);
     const a = matrix?.[0] ?? cos, b = matrix?.[1] ?? sin;
     const c = matrix?.[2] ?? -sin, d = matrix?.[3] ?? cos;
@@ -275,7 +300,7 @@ export class SpriteSurface {
       const source = this.cornerOrder[i] * 4, target = i * 4;
       for (let j = 0; j < 4; j++) vertices[target + j] = corners[source + j];
     }
-    gl.bindTexture(gl.TEXTURE_2D, this.texture(image));
+    gl.bindTexture(gl.TEXTURE_2D, entry.texture);
     // These quads are submitted immediately (there is no deferred GL batch).
     // Restore LINEAR after the native nearest draw so a shared texture's next
     // inherited consumer cannot accidentally retain this frame's filter.
@@ -300,15 +325,14 @@ export class SpriteSurface {
   dispose() {
     this.colorFilters?.dispose();
     if (!this.gl) return;
-    for (const texture of this.textures.values()) this.gl.deleteTexture(texture);
+    for (const entry of this.textures.values()) this.gl.deleteTexture(entry.texture);
     this.textures.clear(); this.textureBytes = 0;
   }
 
   releaseTexture(image) {
-    const texture = this.textures.get(image);
-    if (!texture || !this.gl) return;
-    this.gl.deleteTexture(texture); this.textures.delete(image);
-    this.textureBytes = Math.max(0, this.textureBytes
-      - (image.naturalWidth || image.width) * (image.naturalHeight || image.height) * 4);
+    const entry = this.textures.get(image);
+    if (!entry || !this.gl) return;
+    this.gl.deleteTexture(entry.texture); this.textures.delete(image);
+    this.textureBytes = Math.max(0, this.textureBytes - entry.width * entry.height * 4);
   }
 }

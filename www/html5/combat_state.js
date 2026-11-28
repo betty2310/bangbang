@@ -199,7 +199,7 @@ function replaceObject(state, raw, now) {
     state.objectOrder.push(raw.objectId);
   }
   const owner = entity(state, raw.ownerId);
-  const ownerPosition = owner && !owner.removed ? visualPosition(owner, now) : null;
+  const ownerPosition = owner && !owner.removed ? samplePosition(owner, now) : null;
   const object = {...clone(raw), buffs: buffMap(raw.buffs, now),
     buffPresentation: buffPresentation(raw.buffs, now, state.presentationOrder ?? 0,
       ownerNativeBuffVector(state, raw)), position: point(raw.x, raw.y),
@@ -377,8 +377,7 @@ function interpolate(motion, now) {
     y: motion.from.y + (motion.to.y - motion.from.y) * fraction};
 }
 
-/** Samples presentation only. It never changes authoritative positions or HP. */
-export function visualPosition(actor, now) {
+function samplePosition(actor, now) {
   requireTime(now);
   if (!actor) return null;
   let pos = actor.position ?? point(actor.x, actor.y);
@@ -403,9 +402,34 @@ export function visualPosition(actor, now) {
     ...sampleBodyCommands(actor, motions, now)};
 }
 
+// One frame samples the same actor many times: draw order, line of sight,
+// HUD, minimap and sound. A sample depends only on `now` and on actor data
+// that only applyCombatPacket and beginPredictedStep change, so it is kept
+// until the next of those calls. Callers must not change the returned value.
+const positionSamples = new WeakMap();
+let stateVersion = 0, stateChanging = 0;
+
+function changeState(change) {
+  stateVersion += 1; stateChanging += 1;
+  try { return change(); } finally { stateChanging -= 1; }
+}
+
+/** Samples presentation only. It never changes authoritative positions or HP. */
+export function visualPosition(actor, now) {
+  requireTime(now);
+  if (!actor) return null;
+  // geometry callbacks can sample while a change is in progress.
+  if (stateChanging) return samplePosition(actor, now);
+  const known = positionSamples.get(actor);
+  if (known && known.now === now && known.version === stateVersion) return known.value;
+  const value = samplePosition(actor, now);
+  positionSamples.set(actor, {now, version: stateVersion, value});
+  return value;
+}
+
 function settleMotion(actor, now) {
   if (actor.motion && now >= actor.motion.endsAt)
-    retainBodyCommands(actor, visualPosition(actor, now));
+    retainBodyCommands(actor, samplePosition(actor, now));
   while (actor.motion && now >= actor.motion.endsAt) {
     actor.position = clone(actor.motion.to);
     actor.bodyDirection = actor.motion.bodyDirection ?? actor.motion.direction;
@@ -436,7 +460,7 @@ function handleMove(state, move, now) {
   // Current presentation converts these to S1554; retain the same semantics if
   // the native structured event is inspected before that conversion.
   if (move.moveType === 5 && move.direction === 8 && move.speed === 0) {
-    const before = visualPosition(actor, now);
+    const before = samplePosition(actor, now);
     setVerifiedPosition(actor, move.x, move.y, now, 'server-stop');
     cancelMotion(actor, {...before, x: move.x, y: move.y});
     if (before.nativeMoveActive) stopBodyAnimation(actor, now, 'server-stop', state.presentationOrder);
@@ -449,7 +473,7 @@ function handleMove(state, move, now) {
   if (move.objectId === state.selfObjectId && !forced && move.moveType !== 5) return;
   settleMotion(actor, now);
   if (forced) {
-    const from = visualPosition(actor, now), to = point(move.x, move.y);
+    const from = samplePosition(actor, now), to = point(move.x, move.y);
     const direction = directionForVector(to.x - from.x, to.y - from.y);
     cancelMotion(actor, from);
     actor.motion = annotateBodyMotion(actor, makeMotion(from, to, move.speed, now, move.moveType, direction), true, state.presentationOrder);
@@ -462,7 +486,7 @@ function handleMove(state, move, now) {
   const delta = MOVE_DIRECTIONS[move.direction];
   if (!delta) return;
   if (move.direction === 8 || move.speed <= 0) {
-    cancelMotion(actor, {...visualPosition(actor, now), x: move.x, y: move.y});
+    cancelMotion(actor, {...samplePosition(actor, now), x: move.x, y: move.y});
     stopBodyAnimation(actor, now, 'direction-none', state.presentationOrder); return;
   }
   const from = point(move.x, move.y), to = point(move.x + delta[0] * 24, move.y + delta[1] * 24);
@@ -495,7 +519,7 @@ function setHp(state, objectId, hp, now, modelEvent = true) {
   // NotifyHpVary's floating text (S1605). Preserve even delta0 for map NPCs;
   // the sound consumer applies each native model's own eligibility rule.
   if (modelEvent) pushEffect(state, 'modelHpUpdate', now, {objectId,
-    delta: hp - before, hp, position: visualPosition(actor, now),
+    delta: hp - before, hp, position: samplePosition(actor, now),
     // BattleTool.isAced examines current TankModel HP at TANK_DEAD dispatch,
     // before a later update/respawn in the same rendering batch.
     campAced: hp === 0 && !!state.actors[key(objectId)]
@@ -503,7 +527,7 @@ function setHp(state, objectId, hp, now, modelEvent = true) {
     objectState: objectSoundState(actor), announcerState: {
       selfCamp: state.actors[key(state.selfObjectId)]?.camp, object: announcerObjectState(state, actor)}});
   if (hp <= 0 && before > 0) {
-    const position = visualPosition(actor, now);
+    const position = samplePosition(actor, now);
     cancelMotion(actor, position); actor.dead = true; actor.deathAt = now; actor.buffs = {};
     actor.cannonAimHistory = [];
     pushEffect(state, 'death', now, {objectId, accountId: actor.accountId ?? null,
@@ -546,7 +570,7 @@ function handleFire(state, fire, now) {
   if (fire.objectId === state.selfObjectId
       && state.skills[key(state.selfObjectId)]?.['0']?.skillId === fire.templateId
       && state.selfFireRate != null) state.fireReadyAt = now + state.selfFireRate;
-  pushEffect(state, 'fire', now, {packet: fire, casterPosition: caster ? visualPosition(caster, now) : null});
+  pushEffect(state, 'fire', now, {packet: fire, casterPosition: caster ? samplePosition(caster, now) : null});
 }
 
 function recordCannonAim(actor, angle, now, kind = 'goal') {
@@ -587,8 +611,8 @@ function handleSkill(state, skill, now) {
   // EffectLayer anchors the cast movie at the caster's *current* view position,
   // after movement/snaps, and uses wire start coordinates only for its angle.
   pushEffect(state, 'skill', now, {packet: skill,
-    casterPosition: caster ? visualPosition(caster, now) : point(skill.startX, skill.startY),
-    targetPosition: target ? visualPosition(target, now) : point(skill.x, skill.y),
+    casterPosition: caster ? samplePosition(caster, now) : point(skill.startX, skill.startY),
+    targetPosition: target ? samplePosition(target, now) : point(skill.x, skill.y),
     startPosition: point(skill.startX, skill.startY), endPosition: point(skill.x, skill.y),
     casterLifeEpoch: caster?.lifeEpoch ?? null, targetLifeEpoch: target?.lifeEpoch ?? null,
     casterTankId: caster?.tankId ?? null, casterExternalId: caster?.externalId ?? null});
@@ -602,7 +626,7 @@ function removeObject(state, objectId, now, reason) {
   }
   const actor = entity(state, objectId);
   if (!actor || actor.removed) { state.diagnostics.unknownEntities += 1; return; }
-  cancelMotion(actor, visualPosition(actor, now));
+  cancelMotion(actor, samplePosition(actor, now));
   actor.removed = true; actor.removedAt = now;
   actor.cannonAimHistory = [];
   if (state.actors[key(objectId)]) state.actorOrder = (state.actorOrder || []).filter(id => id !== objectId);
@@ -693,6 +717,10 @@ function attrChange(state, packet, now) {
  * No packet sequence is synthesized; sourceSequence is copied only if supplied.
  */
 export function applyCombatPacket(state, packet, now) {
+  return changeState(() => applyPacket(state, packet, now));
+}
+
+function applyPacket(state, packet, now) {
   requireTime(now);
   if (!packet || !PACKET_TYPES.has(packet.type)) return false;
   // Only the native informational battle notice. Other S1501 responses
@@ -739,7 +767,7 @@ export function applyCombatPacket(state, packet, now) {
     case 'sceneObjectAdd': replaceObject(state, packet.object, now); break;
     case 'sceneStop': {
       const actor = knownEntity(state, packet.objectId);
-      if (actor) { const before = visualPosition(actor, now);
+      if (actor) { const before = samplePosition(actor, now);
         setVerifiedPosition(actor, packet.x, packet.y, now, 'server-stop');
         cancelMotion(actor, {...before, x: packet.x, y: packet.y});
         // stopMoveAt stops the body only when a native doMove is active.
@@ -784,7 +812,7 @@ export function applyCombatPacket(state, packet, now) {
         // same drained event instead of suppressing legitimate refreshes.
         pushEffect(state, 'buffAdded', now,
           {objectId: actor.objectId, lifeEpoch: actor.lifeEpoch, buff: packet.buff,
-            position: visualPosition(actor, now)});
+            position: samplePosition(actor, now)});
       }
       break;
     }
@@ -833,7 +861,7 @@ export function applyCombatPacket(state, packet, now) {
       const actor = knownEntity(state, packet.objectId);
       if (!actor || actor.dead) break;
       const from = point(packet.startX, packet.startY), to = point(packet.destX, packet.destY);
-      const before = visualPosition(actor, now);
+      const before = samplePosition(actor, now);
       cancelMotion(actor, {...before, ...from});
       setVerifiedPosition(actor, packet.destX, packet.destY, now, 'throw-destination');
       const direction = directionForVector(to.x - from.x, to.y - from.y);
@@ -847,7 +875,7 @@ export function applyCombatPacket(state, packet, now) {
     }
     case 'skillDest': {
       const actor = knownEntity(state, packet.objectId);
-      if (actor) { const pos = visualPosition(actor, now);
+      if (actor) { const pos = samplePosition(actor, now);
         actor.cannonAngle = Math.atan2(packet.y - pos.y, packet.x - pos.x) * 180 / Math.PI + 90;
         const event = recordCannonAim(actor, actor.cannonAngle, now);
         actor.lastServerAim = {x: packet.x, y: packet.y, receivedAt: now, sourceSequence: state.sourceSequence,
@@ -878,7 +906,7 @@ export function applyCombatPacket(state, packet, now) {
           caster.lastHurtRevealAt = now;
         }
         pushEffect(state, 'hpChange', now, {packet: change,
-          position: target ? visualPosition(target, now) : null});
+          position: target ? samplePosition(target, now) : null});
       }
       break;
     }
@@ -942,7 +970,7 @@ export function applyCombatPacket(state, packet, now) {
     case 'battleEnd': {
       state.result = packetData(packet); state.finishedAt = now;
       for (const actor of [...Object.values(state.actors), ...Object.values(state.objects)]) {
-        cancelMotion(actor, visualPosition(actor, now));
+        cancelMotion(actor, samplePosition(actor, now));
       }
       for (const bullet of Object.values(state.projectiles)) bullet.frozenAt = now;
       for (const actor of packet.actors ?? []) state.stats[key(actor.accountId)] = clone(actor);
@@ -989,6 +1017,10 @@ export function cooldownView(state, ownerId, slot, now) {
  * Key release/changes take effect at the next completed step, as in Flash.
  */
 export function beginPredictedStep(state, direction, now, geometry) {
+  return changeState(() => predictStep(state, direction, now, geometry));
+}
+
+function predictStep(state, direction, now, geometry) {
   requireTime(now);
   if (!Number.isInteger(direction) || direction < 0 || direction > 7 || state.result) return null;
   const actor = state.actors[key(state.selfObjectId)];
@@ -1000,7 +1032,7 @@ export function beginPredictedStep(state, direction, now, geometry) {
   if (controls.chaos) direction = (direction + 4) % 8;
   settleMotion(actor, now);
   if (actor.motion) return null;
-  const start = visualPosition(actor, now);
+  const start = samplePosition(actor, now);
   const canWalk = (x, y) => geometry.canWalk(x, y, actor, state) === true;
   if (!canWalk(start.x, start.y)) {
     // A saved/previously interrupted pose can have no legal adjacent step.

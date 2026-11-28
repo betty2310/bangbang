@@ -46,7 +46,7 @@ export function preloadPveResultArt(view){
   }
   // Starts with the outcome movie; no readiness, outcome or reward is delayed
   // or invented by this presentation-only decode warmup.
-  return Promise.all([...images.values()].map(asset=>store?.loadImage?store.loadImage(asset).catch(()=>null):null));
+  return Promise.all([...images.values()].map(asset=>store?.loadPixelImage?store.loadPixelImage(asset).catch(()=>null):null));
 }
 
 // Native alpha-trimmed frames/origins, never redrawn UI artwork. Static movies
@@ -70,10 +70,10 @@ export function originalPveResultArt(view,source,x,y,{center=false}={}){
     const moving=sequence.frames.length>1&&!media?.matches;
     const index=moving?Math.floor(Math.max(0,now-started)/(sequence.frameMs||NORMAL_TICK_MS))%sequence.frames.length:still;
     const frame=sequence.frames[index],asset=frame.asset||(frame.assetIndex!=null?sequence.assets?.[frame.assetIndex]:null)||sequence.asset;
-    const image=store.image(asset);
+    const image=store.pixelImage(asset);
     if(!image&&!requested.has(asset?.url)){
       requested.add(asset?.url);
-      Promise.resolve(store.loadImage(asset)).then(()=>{if(!disposed&&!document.hidden){last=-1;if(!raf)draw(performance.now());}})
+      Promise.resolve(store.loadPixelImage(asset)).then(()=>{if(!disposed&&!document.hidden){last=-1;if(!raf)draw(performance.now());}})
         .catch(()=>{if(!disposed)canvas.dataset.assetError='true';});
     }
     if(ctx&&image&&index!==last){ctx.clearRect(0,0,width,height);if(!frame.empty)

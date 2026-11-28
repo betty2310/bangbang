@@ -85,7 +85,7 @@ export class PerfOverlay {
       `Khựng >50 ms trong 10 s: ${this.observer ? `${this.longTasks.length} lần, ${stalled.toFixed(0)} ms` : 'trình duyệt không báo'}`,
       `${surface.backend} · ${driver.acceleration === 'software-reported' ? 'PHẦN MỀM (không có GPU)' : driver.acceleration || '—'}`,
       String(driver.renderer || '').slice(0, 64),
-      `Texture ${megabytes(surface.textureBytes)} MB · ảnh ${megabytes(view.store.decodedBytes)} MB${heap ? ` · JS ${megabytes(heap)} MB` : ''}`,
+      `Texture ${megabytes(surface.textureBytes)} MB · ảnh ${megabytes(view.store.decodedBytes - (view.store.releasedBytes || 0))} MB${heap ? ` · JS ${megabytes(heap)} MB` : ''}`,
       `Tải texture: ${surface.uploadStats.count} lần · lâu nhất ${surface.uploadStats.maxMs.toFixed(0)} ms`,
       `Ping ${ping == null ? '—' : `${ping} ms`}`,
     ].filter(Boolean).join('\n');

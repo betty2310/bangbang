@@ -14,6 +14,14 @@ const ratio = (value, maximum) => maximum > 0 ? clamp(value / maximum) : 0;
 const finite = value => value != null && Number.isFinite(Number(value));
 const logicalPath = path => String(path || '').replace(/^\/?rez\//, '');
 const text = (node, value) => { const next = String(value ?? ''); if (node.textContent !== next) node.textContent = next; };
+// The HUD is rebuilt from state about 12 times per second, and most values
+// are the same as before. The browser still does work for a write of an
+// unchanged attribute (a mutation record, and a restyle for attributes such
+// as hidden, width and height), so these helpers write only on a change.
+const put = (node, property, value) => { if (node[property] !== value) node[property] = value; };
+const flag = (node, property, value) => put(node, property, Boolean(value));
+const data = (node, key, value) => { const next = String(value); if (node.dataset[key] !== next) node.dataset[key] = next; };
+const attribute = (node, name, value) => { const next = String(value); if (node.getAttribute(name) !== next) node.setAttribute(name, next); };
 const nativeName = (actor, character) => actor?.name || character?.name || '';
 let hudInstanceId = 0;
 const timeText = seconds => !finite(seconds) ? '—:—'
@@ -238,7 +246,7 @@ export class RoboHud {
     this.root = element(this.document, 'div', 'm7-robo-hud', host);
     this.root.setAttribute('aria-label', 'Giao diện trận đấu');
     this.addNativeHighlightFilters();
-    this.root.hidden = true; this.rows = new Map(); this.last = null;
+    flag(this.root, 'hidden', true); this.rows = new Map(); this.last = null;
     this.catalog = null; this.missing = new Set(); this.listeners = [];
     this.skillHover = null;
     this.animationTargets = new Set();
@@ -262,11 +270,11 @@ export class RoboHud {
     this.clock = this.make('span', 'm7-match-clock', this.score);
     this.deathTrophies=[1,2].map(camp=>[0,1].map(index=>{
       const image=this.image('m811-round-trophy',this.score);image.style.left=`${(camp===1?44:207)+index*29}px`;
-      image.hidden=true;return image;
+      flag(image, 'hidden', true);return image;
     }));
-    this.roundBanner=this.make('div','m811-round-banner');this.roundBanner.hidden=true;
+    this.roundBanner=this.make('div','m811-round-banner');flag(this.roundBanner, 'hidden', true);
     this.roundImage=this.image('',this.roundBanner);this.roundCaption=this.make('div','m811-round-caption',this.roundBanner);
-    this.roundBanner.setAttribute('aria-live','polite');
+    this.roundBanner.setAttribute('aria-live', 'polite');
     this.objective = this.make('div', 'm7-objective');
     this.objectiveText = this.make('span', 'm7-objective-text', this.objective);
     this.kda = this.make('span', 'm7-kda', this.objective);
@@ -276,10 +284,10 @@ export class RoboHud {
     this.exit = this.button('m7-exit', 'Rời trận', this.system, () => this.onExit?.());
     this.exitImage = this.image('', this.exit);
     this.settings = this.button('m7-settings', 'Cài đặt', this.system, () => {
-      if (this.onSettings) this.onSettings(); else this.settingsMenu.hidden = !this.settingsMenu.hidden;
+      if (this.onSettings) this.onSettings(); else flag(this.settingsMenu, 'hidden', !this.settingsMenu.hidden);
     });
     this.settingsImage = this.image('', this.settings);
-    this.settingsMenu = this.make('div', 'm7-settings-menu'); this.settingsMenu.hidden = true;
+    this.settingsMenu = this.make('div', 'm7-settings-menu'); flag(this.settingsMenu, 'hidden', true);
     this.soundButton = this.button('', 'Âm thanh', this.settingsMenu, () => this.onSound?.());
     text(this.soundButton, 'Âm thanh');
     this.fullscreenButton = this.button('', 'Toàn màn hình', this.settingsMenu, () => this.onFullscreen?.());
@@ -287,7 +295,7 @@ export class RoboHud {
     this.rosterA = this.make('div', 'm7-roster m7-roster-a');
     this.rosterB = this.make('div', 'm7-roster m7-roster-b');
     this.feed = this.make('div', 'm7-kill-feed'); this.feedRows = new Map();
-    this.honor = this.make('div', 'm71-kill-banner'); this.honor.hidden = true;
+    this.honor = this.make('div', 'm71-kill-banner'); flag(this.honor, 'hidden', true);
     this.honor.setAttribute('role', 'status'); this.honor.setAttribute('aria-live', 'polite');
     this.honorBg = this.image('m71-honor-bg', this.honor);
     this.honorKillerFrame = this.image('m71-honor-frame m71-honor-killer-frame', this.honor);
@@ -311,17 +319,17 @@ export class RoboHud {
         () => this.onSignal?.(kind));
       return {kind, button, image: this.image('', button)};
     });
-    this.relive = this.make('div', 'm7-relive'); this.relive.hidden = true;
+    this.relive = this.make('div', 'm7-relive'); flag(this.relive, 'hidden', true);
     this.reliveBg = this.image('m7-relive-bg', this.relive);
     this.reliveAvatar = this.portraitNode('m7-relive-avatar', this.relive, .25);
     this.killerMessage = this.make('div', 'm7-killer-message', this.relive);
     this.killerTip = this.make('div', 'm7-killer-tip', this.relive);
     this.reliveText = this.make('div', 'm7-relive-text', this.relive);
     this.reliveVip = this.make('div', 'm7-relive-vip', this.relive); text(this.reliveVip, RELIVE_TEXT.vip);
-    this.spectate = this.make('div', 'm7-spectate'); this.spectate.hidden = true;
-    this.status = this.make('div', 'm7-hud-status'); this.status.hidden = true;
+    this.spectate = this.make('div', 'm7-spectate'); flag(this.spectate, 'hidden', true);
+    this.status = this.make('div', 'm7-hud-status'); flag(this.status, 'hidden', true);
     this.status.setAttribute('role', 'status');
-    this.chatForm = this.make('form', 'm7-chat-input'); this.chatForm.hidden = true;
+    this.chatForm = this.make('form', 'm7-chat-input'); flag(this.chatForm, 'hidden', true);
     this.chatChannel = this.make('span', 'm7-chat-channel', this.chatForm); text(this.chatChannel, 'Đội');
     this.chatInput = this.make('input', '', this.chatForm); this.chatInput.type = 'text';
     this.chatInput.setAttribute('aria-label', 'Tin nhắn trong trận');
@@ -330,16 +338,16 @@ export class RoboHud {
       event.preventDefault(); event.stopPropagation();
       const content = this.chatInput.value.trim();
       if (content && this.onChat && this.last?.connected) this.onChat({text: content, channel: 64});
-      this.chatInput.value = ''; this.chatForm.hidden = true;
+      this.chatInput.value = ''; flag(this.chatForm, 'hidden', true);
     });
     this.listen(this.document, 'keyup', event => {
       if (this.root.hidden || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
-      if (event.key === 'Escape') { this.clearSkillHover(); this.chatForm.hidden = true; this.settingsMenu.hidden = true; return; }
+      if (event.key === 'Escape') { this.clearSkillHover(); flag(this.chatForm, 'hidden', true); flag(this.settingsMenu, 'hidden', true); return; }
       if (event.key !== 'Enter' || event.defaultPrevented
           || /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(event.target?.tagName || '')) return;
-      this.onInteraction?.(); this.chatForm.hidden = false;
-      this.chatInput.disabled = !this.onChat || !this.last?.connected;
-      this.chatSend.disabled = this.chatInput.disabled;
+      this.onInteraction?.(); flag(this.chatForm, 'hidden', false);
+      flag(this.chatInput, 'disabled', !this.onChat || !this.last?.connected);
+      flag(this.chatSend, 'disabled', this.chatInput.disabled);
       this.chatInput.placeholder = this.onChat ? 'Nhập tin nhắn…' : 'Chat trong trận chưa được kết nối';
       if (!this.chatInput.disabled) this.chatInput.focus();
     });
@@ -388,20 +396,24 @@ export class RoboHud {
     if (onClick) this.listen(node, 'click', event => { event.stopPropagation(); onClick(event); });
     return node;
   }
-  bindImage(node, name, dimensions = true) {
+  /** `hidden` is the caller's own visibility rule. Passing it here writes the
+   * attribute once; showing the image and then hiding it again restyles it. */
+  bindImage(node, name, dimensions = true, hidden = undefined) {
     const asset = typeof name === 'object' ? name : roboHudAsset(this.catalog, name);
     const usable = asset?.url && asset.status !== 'missing' && !String(asset.url).endsWith('.swf');
-    node.hidden = !usable;
+    flag(node, 'hidden', hidden ?? !usable);
     if (!usable) { if (name && typeof name === 'string') this.missing.add(name); return null; }
     if (node.getAttribute('src') !== asset.url) node.src = asset.url;
     if (dimensions && finite(asset.width) && finite(asset.height)) {
-      node.width = asset.width; node.height = asset.height;
+      // img.width reads the layout size, so compare the attribute.
+      if (node.getAttribute('width') !== String(asset.width)) node.width = asset.width;
+      if (node.getAttribute('height') !== String(asset.height)) node.height = asset.height;
     }
     return asset;
   }
   paintModeScore(mode,selfCamp) {
     const style=mode?.style||'alive',home=style==='home',occupy=style==='occupy';
-    this.score.dataset.mode=style;
+    data(this.score, 'mode', style);
     this.bindImage(this.scoreBg,home?'gameboard_bk':occupy?'occupy_bg':'alive_bg');
     for(const [index,node] of [this.scoreLeft,this.scoreRight].entries()){
       const side=index?'right':'left',color=selfCamp===index+1?'blue':'red';
@@ -413,7 +425,7 @@ export class RoboHud {
       const sample=frame?{frame,asset:sequence.asset,rasterScale:1}:null;
       const geometry=sample&&nativeHudFrameGeometry(sample,[home?(index?156:48):(index?225:17),home?6:7]);
       const resolved=sample&&this.resolveFrameAsset(sample.asset);
-      gauge.hidden=!(geometry&&resolved&&Number.isFinite(value));
+      flag(gauge, 'hidden', !(geometry&&resolved&&Number.isFinite(value)));
       if(!gauge.hidden)Object.assign(gauge.style,{left:`${geometry.left}px`,top:`${geometry.top}px`,
         width:`${geometry.width}px`,height:`${geometry.height}px`,
         backgroundImage:`url("${typeof resolved==='string'?resolved:geometry.url}")`,
@@ -441,13 +453,13 @@ export class RoboHud {
   paintPortrait(node, portrait) {
     const animation = portrait?.animation || this.catalog?.effects?.[portrait?.effect];
     if (animation) {
-      node.node.hidden = false; node.image.hidden = true;
+      flag(node.node, 'hidden', false); flag(node.image, 'hidden', true);
       this.setAnimation(node, animation, portrait.bitmapOffset || [0, 0], true);
       return;
     }
     this.setAnimation(node, null);
     const asset = this.bindImage(node.image, portrait?.asset);
-    node.node.hidden = !asset;
+    flag(node.node, 'hidden', !asset);
     if (asset) {
       node.image.style.left = `${portrait.bitmapOffset[0]}px`;
       node.image.style.top = `${portrait.bitmapOffset[1]}px`;
@@ -456,7 +468,7 @@ export class RoboHud {
   setAnimation(target, sequence, offset = [0, 0], loop = true, restart = false) {
     if (!sequence) {
       this.animationTargets.delete(target); target.sequence = null;
-      (target.layers || []).forEach(layer => { layer.hidden = true; });
+      (target.layers || []).forEach(layer => { flag(layer, 'hidden', true); });
       return;
     }
     if (target.sequence !== sequence || restart) {
@@ -476,7 +488,7 @@ export class RoboHud {
     const samples = nativeHudFrames(target.sequence, elapsed, target.loop);
     samples.forEach((sample, index) => {
       const node = target.layers[index], geometry = nativeHudFrameGeometry(sample, target.offset);
-      node.hidden = !geometry;
+      flag(node, 'hidden', !geometry);
       if (!geometry) { node.style.backgroundImage = 'none'; return; }
       // The scene store requests an absent page and only returns true after its
       // declared hash and image decode pass. Never let CSS fetch an unready page.
@@ -492,7 +504,7 @@ export class RoboHud {
         const next = currentPage >= 0 ? pages[(currentPage + 1) % pages.length] : null;
         if (next?.url && next.url !== sample.asset?.url) this.resolveFrameAsset(next);
       }
-      node.hidden = !resolved;
+      flag(node, 'hidden', !resolved);
       if (!resolved) { node.style.backgroundImage = 'none'; return; }
       node.style.width = `${geometry.width}px`; node.style.height = `${geometry.height}px`;
       node.style.left = `${geometry.left}px`; node.style.top = `${geometry.top}px`;
@@ -584,11 +596,11 @@ export class RoboHud {
     const {state, catalog, hudCatalog, now, connected = true, spectator = {},
       remainingSeconds = null, targetScore = null, pingMs = null, killFeed = [], chatMessages = []} = options;
     const self = state?.actors?.[String(state.selfObjectId)];
-    if (!self || !hudCatalog?.maps?.[String(state.mapId)]) { this.clearSkillHover(); this.root.hidden = true; return; }
+    if (!self || !hudCatalog?.maps?.[String(state.mapId)]) { this.clearSkillHover(); flag(this.root, 'hidden', true); return; }
     if(!connected||self.dead||self.removed||self.hp<=0||state.result)this.clearSkillHover();
     if (this.last?.state !== state) { this.clear(); }
-    this.last = options; this.catalog = hudCatalog; this.root.hidden = false;
-    this.root.dataset.dead = String(!!self.dead || self.hp <= 0);
+    this.last = options; this.catalog = hudCatalog; flag(this.root, 'hidden', false);
+    data(this.root, 'dead', !!self.dead || self.hp <= 0);
     text(this.title, options.mapTitle || catalog?.maps?.[String(state.mapId)]?.name || '');
     this.scoreA.classList.toggle('m7-score-allied', self.camp === 1);
     this.scoreB.classList.toggle('m7-score-allied', self.camp === 2);
@@ -601,21 +613,21 @@ export class RoboHud {
       (modeScore?.detail?` · ${modeScore.detail}`:'');
     // The box is narrow: a mode with live progress shows that first and keeps the rules in the tooltip.
     text(this.objectiveText, modeScore?.status||objective);
-    this.objectiveText.title = objective;
+    put(this.objectiveText, 'title', objective);
     const deathArt=catalog.deathPresentation?.resources;
     for(let camp=1;camp<=2;camp++)for(let index=0;index<2;index++){
       const image=this.deathTrophies[camp-1][index];
       this.bindImage(image,isDeathMap(state.mapId)?deathArt?.[index<(state.scores['camp'+camp]||0)?'trophy1':'trophy2']:null,false);
-      image.width=26;image.height=23;
+      if(image.getAttribute('width')!=='26'){image.width=26;image.height=23;}
     }
     const roundBanner=deathBannerView(state,now,options.serverTimeMs);
-    this.roundBanner.hidden=!roundBanner;
+    flag(this.roundBanner, 'hidden', !roundBanner);
     if(roundBanner){
       this.bindImage(this.roundImage,deathArt?.[roundBanner.asset],false);
       // Native bitmaps already contain their label; avoid a duplicate caption.
-      this.roundImage.alt=roundBanner.text;
+      put(this.roundImage,'alt',roundBanner.text);
       const caption=roundBanner.caption??(roundBanner.asset?'':roundBanner.text);
-      text(this.roundCaption,caption);this.roundCaption.hidden=!caption;
+      text(this.roundCaption,caption);flag(this.roundCaption, 'hidden', !caption);
       const key=roundBanner.key+':'+roundBanner.asset;
       if(this.roundBannerKey!==key){
         this.roundBannerKey=key;
@@ -627,9 +639,9 @@ export class RoboHud {
     this.bindImage(this.systemBg, 'top_right_bg'); this.bindImage(this.exitImage, 'system_exit');
     this.bindImage(this.settingsImage, 'system_set');
     text(this.ping, finite(pingMs) ? `${Math.round(pingMs)}ms` : '');
-    this.exit.disabled = !this.onExit || !connected; this.exit.title = this.onExit ? 'Rời trận' : 'Rời trận chưa khả dụng';
-    this.settings.disabled = !(this.onSettings || this.onSound || this.onFullscreen);
-    this.soundButton.disabled = !this.onSound; this.fullscreenButton.disabled = !this.onFullscreen;
+    flag(this.exit, 'disabled', !this.onExit || !connected); put(this.exit, 'title', this.onExit ? 'Rời trận' : 'Rời trận chưa khả dụng');
+    flag(this.settings, 'disabled', !(this.onSettings || this.onSound || this.onFullscreen));
+    flag(this.soundButton, 'disabled', !this.onSound); flag(this.fullscreenButton, 'disabled', !this.onFullscreen);
     if (typeof options.soundEnabled === 'boolean') text(this.soundButton, options.soundEnabled ? 'Tắt âm thanh' : 'Bật âm thanh');
     this.rosterRows = roboHudRows(state, catalog, hudCatalog, now);
     const wanted = new Set(this.rosterRows.map(row => row.accountId));
@@ -639,45 +651,45 @@ export class RoboHud {
       if (!node) { node = this.createRoster(row); this.rows.set(row.accountId, node); }
       const parent = row.camp === 1 ? this.rosterA : this.rosterB;
       if (node.button.parentNode !== parent) parent.append(node.button);
-      node.button.style.top = `${row.position * 72}px`; node.button.dataset.accountId = row.accountId;
-      node.button.dataset.objectId = row.objectId; node.button.dataset.dead = String(row.dead);
+      node.button.style.top = `${row.position * 72}px`; data(node.button, 'accountId', row.accountId);
+      data(node.button, 'objectId', row.objectId); data(node.button, 'dead', String(row.dead));
       const copy = this.portraitCopyAvailability?.(row.accountId, now);
       const watch = spectator.canSwitch && (spectator.eligibleObjectIds || []).includes(row.objectId);
-      node.button.disabled = !this.onSelectAccount || !connected || row.dead || !(watch || copy?.copy && !row.self);
+      flag(node.button, 'disabled', !this.onSelectAccount || !connected || row.dead || !(watch || copy?.copy && !row.self));
       node.button.classList.toggle('m812-copy-ready', !!copy?.ready);
-      node.button.dataset.copyReady = String(!!copy?.ready);
-      node.button.title = copy?.copy && !row.self
-        ? `${row.name} · ${copy.ready ? 'Sao chép E: dùng phím E khi trỏ avatar; nếu tắt dùng nhanh, chọn E rồi bấm avatar.' : copy.message || 'Chưa thể sao chép.'}` : row.name;
+      data(node.button, 'copyReady', String(!!copy?.ready));
+      put(node.button, 'title', copy?.copy && !row.self
+        ? `${row.name} · ${copy.ready ? 'Sao chép E: dùng phím E khi trỏ avatar; nếu tắt dùng nhanh, chọn E rồi bấm avatar.' : copy.message || 'Chưa thể sao chép.'}` : row.name);
       this.bindImage(node.bg, 'tankStateBg'); this.paintPortrait(node.avatar, row.portrait);
       const frame = hudCatalog.skinFrames?.[String(row.skinFrameType)];
       this.bindImage(node.skin, row.skinFrameType ? frame?.logical || frame?.url && frame : null);
       text(node.name, row.name); node.name.classList.toggle('m7-vip-name', row.vipLevel > 0);
       this.bindImage(node.fill, row.ally ? 'playerBlueHPBar' : 'playerRedHPBar', false);
       node.hp.style.width = `${56 * ratio(row.hp, row.maxHp)}px`;
-      this.bindImage(node.cdBg, 'temateCDBg'); this.bindImage(node.cdReady, 'temateCDready');
-      node.cdBg.hidden = !row.ally; node.cdReady.hidden = !row.ally || !row.space?.ready;
+      this.bindImage(node.cdBg, 'temateCDBg', true, !row.ally);
+      this.bindImage(node.cdReady, 'temateCDready', true, !row.ally || !row.space?.ready);
       text(node.cd, row.ally ? nativeRosterCooldownText(row.space?.remainingMs) : '');
     }
     this.updateVitals(self); this.skillRows = roboHudSkills(state, catalog, hudCatalog, now, this.castAvailability, this.last?.keyBindings);
     this.skillRows.forEach((row, index) => this.updateSkill(this.skills[index], row, connected && !self.dead && !state.result));
     this.updateBuffs(self, catalog, now);
     this.signals.forEach(({kind, button, image}) => {
-      this.bindImage(image, `btn_signal_${kind}`); button.disabled = !this.onSignal || !connected;
-      button.title = `${{atk: 'Tấn công', bak: 'Rút lui', mst: 'Tập hợp'}[kind]}${this.onSignal ? '' : ' — tín hiệu chưa được kết nối'}`;
+      this.bindImage(image, `btn_signal_${kind}`); flag(button, 'disabled', !this.onSignal || !connected);
+      put(button, 'title', `${{atk: 'Tấn công', bak: 'Rút lui', mst: 'Tập hợp'}[kind]}${this.onSignal ? '' : ' — tín hiệu chưa được kết nối'}`);
     });
     this.updateFeed(state, catalog, killFeed, now);
     this.updateRelive(state, catalog, self, killFeed, spectator, now);
     this.updateChat(chatMessages);
-    text(this.status, options.message || ''); this.status.hidden = !options.message;
+    text(this.status, options.message || ''); flag(this.status, 'hidden', !options.message);
   }
   updateVitals(self) {
     const hasMP = self.maxMp > 0; this.info.classList.toggle('m7-has-mp', hasMP);
-    this.bindImage(this.hpWord, 'word_hp'); this.bindImage(this.mpWord, 'word_mp');
+    this.bindImage(this.hpWord, 'word_hp'); this.bindImage(this.mpWord, 'word_mp', true, !hasMP);
     this.bindImage(this.hp.fill, 'play_bar_l'); this.bindImage(this.mp.fill, 'img_mp_bar_bg');
     this.hp.clip.style.width = `${100 * ratio(self.hp, self.maxHp)}px`;
     this.mp.clip.style.width = `${100 * ratio(self.mp, self.maxMp)}px`;
     text(this.hp.label, `${self.hp}/${self.maxHp}`); text(this.mp.label, `${self.mp}/${self.maxMp}`);
-    this.mp.bar.hidden = !hasMP; this.mpWord.hidden = !hasMP;
+    flag(this.mp.bar, 'hidden', !hasMP);
     const count = Number(self.lifeCount); const key = `${count}:${this.catalog?.schemaVersion}`;
     if (this.lifeKey !== key) {
       this.lifeKey = key; this.life.replaceChildren();
@@ -692,13 +704,13 @@ export class RoboHud {
   updateSkill(node, row, connected) {
     if(this.skillHover?.index===node.index&&(!connected||row.passive
         ||this.skillHover.key!==`${row.slot}:${row.skill?.skillId}`))this.clearSkillHover(node.index);
-    node.button.style.left = `${row.x}px`; node.button.dataset.slot = row.slot;
-    node.button.dataset.skillId = row.skill?.skillId ?? ''; node.button.dataset.key = row.key;
-    node.button.disabled = !connected || !this.onCast || !row.availability.ready || row.passive;
+    node.button.style.left = `${row.x}px`; data(node.button, 'slot', row.slot);
+    data(node.button, 'skillId', row.skill?.skillId ?? ''); data(node.button, 'key', row.key);
+    flag(node.button, 'disabled', !connected || !this.onCast || !row.availability.ready || row.passive);
     const reasons = {unavailable: 'Chưa khả dụng', metadata: 'Chờ dữ liệu kỹ năng', mp: 'Không đủ năng lượng',
       cooldown: 'Đang hồi', control: 'Đang bị khóa', passive: 'Kỹ năng nội tại'};
     const label=`${row.key}: ${row.name}${reasons[row.availability.reason] ? ` · ${reasons[row.availability.reason]}` : ''}`;
-    node.button.setAttribute('aria-label', label);node.button.removeAttribute('title');
+    attribute(node.button, 'aria-label', label);node.button.removeAttribute('title');
     const tooltipKey=row.tooltip?`${row.skill?.skillId}:${row.tooltip.name}:${row.tooltip.description}`:'';
     if(node.tooltipKey!==tooltipKey){
       node.tooltipCleanup?.();node.tooltipKey=tooltipKey;
@@ -706,21 +718,21 @@ export class RoboHud {
         ()=>({width:this.root.clientWidth||1000,height:this.root.clientHeight||600})):null;
     }
     this.bindImage(node.icon, row.icon, false); this.bindImage(node.border, 'imgSkillCellMask');
-    this.bindImage(node.mp, 'MPmask'); node.mp.hidden = row.availability.reason !== 'mp';
-    this.bindImage(node.ban, 'skillBan'); node.ban.hidden = row.availability.reason !== 'control';
-    this.bindImage(node.lock, 'locked'); node.lock.hidden = !row.locked;
+    this.bindImage(node.mp, 'MPmask', true, row.availability.reason !== 'mp');
+    this.bindImage(node.ban, 'skillBan', true, row.availability.reason !== 'control');
+    this.bindImage(node.lock, 'locked', true, !row.locked);
     this.bindImage(node.keycap, row.passive ? null : row.keycap || (row.remapped?null:`keyboard_${row.key}`));
-    node.keytext.hidden=row.passive||!row.remapped||!!row.keycap; text(node.keytext,node.keytext.hidden?'':row.key);
+    flag(node.keytext, 'hidden', row.passive||!row.remapped||!!row.keycap); text(node.keytext,node.keytext.hidden?'':row.key);
     // SkillTool.getCDMilSecMax selects stack cooldown only when native count > 0.
     const duration = Math.max(1, Number(row.skill?.count > 0 ? row.template?.iStackCoolTime : row.template?.iCoolTime) || 1);
     const fraction = row.availability.cooldownIgnored && row.availability.ready ? 0 : ratio(row.skill?.remainingMs, duration);
-    node.shade.hidden = !fraction; node.shade.style.setProperty('--remaining-angle', `${fraction * 360}deg`);
+    flag(node.shade, 'hidden', !fraction); node.shade.style.setProperty('--remaining-angle', `${fraction * 360}deg`);
     text(node.timer, row.cooldownText);
     text(node.charge, row.skill?.count > 0 ? `x${row.skill.count}` : '');
     node.chargeRing.style.display = row.skill?.count > 0 ? '' : 'none';
     const chargeProgress = 1 - ratio(row.skill?.nextChargeRemainingMs, Number(row.template?.iCoolTime));
     const circumference = 2 * Math.PI * 10.5;
-    node.circle.setAttribute('stroke-dasharray', `${circumference * chargeProgress} ${circumference}`);
+    attribute(node.circle, 'stroke-dasharray', `${circumference * chargeProgress} ${circumference}`);
     const ready = connected && row.availability.ready && !row.passive;
     const skillKey = `${row.slot}:${row.skill?.skillId}`;
     if (ready && (!node.wasReady || node.skillKey !== skillKey)) {
@@ -743,12 +755,12 @@ export class RoboHud {
         const node = this.make('span', 'm7-buff', this.buffs); node.style.left = `${2 + index * 36}px`;
         node.tabIndex = 0;
         const tooltip = this.make('aside', 'm7-buff-tooltip', node);
-        tooltip.hidden = true; tooltip.setAttribute('role', 'tooltip');
+        flag(tooltip, 'hidden', true); tooltip.setAttribute('role', 'tooltip');
         tooltip.id = `m7-buff-tip-${index}`; node.setAttribute('aria-describedby', tooltip.id);
         const tipName = this.make('strong', 'm7-buff-tip-name', tooltip);
         const tipDescription = this.make('span', 'm7-buff-tip-description', tooltip);
-        const show = () => { if (node.isConnected && node.dataset.buffActive === 'true') tooltip.hidden = false; };
-        const hide = () => { tooltip.hidden = true; };
+        const show = () => { if (node.isConnected && node.dataset.buffActive === 'true') flag(tooltip, 'hidden', false); };
+        const hide = () => { flag(tooltip, 'hidden', true); };
         node.addEventListener('pointerenter', show); node.addEventListener('pointerleave', hide);
         node.addEventListener('focus', show); node.addEventListener('blur', hide);
         node.addEventListener('keydown', event => { if (event.key === 'Escape') hide(); });
@@ -766,14 +778,14 @@ export class RoboHud {
     }
     rows.forEach((row, index) => {
       const view = this.buffNodes[index]; view.row = row;
-      view.node.dataset.instanceId = String(row.buff.instanceId);
-      view.node.dataset.templateId = String(row.buff.templateId);
-      view.node.dataset.buffActive = 'true';
+      data(view.node, 'instanceId', String(row.buff.instanceId));
+      data(view.node, 'templateId', String(row.buff.templateId));
+      data(view.node, 'buffActive', 'true');
       this.bindImage(view.icon, row.template.resources?.szBuffIcon, false);
-      view.node.removeAttribute('title'); view.node.setAttribute('aria-label', row.title);
+      view.node.removeAttribute('title'); attribute(view.node, 'aria-label', row.title);
       text(view.tipName, row.name || `Buff ${row.buff.templateId}`);
       text(view.tipDescription, row.description || '');
-      view.stack.hidden = !row.stackVisible; text(view.stack, row.stackText);
+      flag(view.stack, 'hidden', !row.stackVisible); text(view.stack, row.stackText);
     });
     this.animateBuffs(now);
   }
@@ -786,14 +798,18 @@ export class RoboHud {
       // mutate the live BuffInfo before the next RAF has updated its SVG.
       view.drawnBuff = {receivedAt: buff.receivedAt, durationMs: buff.durationMs,
         expiresAt: buff.expiresAt, stackCount: buff.stackCount};
-      if (view.elapsed === elapsed) continue;
+      // The clock edge moves along a 128 px outline. Draw it again only after
+      // it moved a quarter pixel, or reached the start or the end. A buff
+      // without an end moves by far less than that in a frame.
+      if (view.elapsed === elapsed || (elapsed > 0 && elapsed < 1 && view.elapsed > 0 && view.elapsed < 1
+          && Math.abs(elapsed - view.elapsed) < 1 / 512)) continue;
       view.elapsed = elapsed;
       const geometry = nativeBuffClockGeometry(elapsed);
       view.maskVisible = geometry.visible;
       if (geometry.visible) view.clock.removeAttribute('hidden');
-      else view.clock.setAttribute('hidden', '');
-      view.path.setAttribute('d', geometry.path);
-      view.path.setAttribute('stroke', geometry.outline ? '#000' : 'none');
+      else attribute(view.clock, 'hidden', '');
+      attribute(view.path, 'd', geometry.path);
+      attribute(view.path, 'stroke', geometry.outline ? '#000' : 'none');
     }
   }
   updateFeed(state, catalog, feed, now) {
@@ -840,16 +856,16 @@ export class RoboHud {
       const value = roboKillBannerPresentation(cue, catalog, bannerCatalog, map);
       if (!value) { this.hideAnnouncement(); return; }
       this.honorCurrent = value;
-      this.honor.hidden = false; this.honor.dataset.eventKey = value.eventKey;
-      this.honor.dataset.reason = value.reason; this.honor.dataset.textKey = value.textKey;
-      this.honor.dataset.ally = String(value.isMate);
+      flag(this.honor, 'hidden', false); data(this.honor, 'eventKey', value.eventKey);
+      data(this.honor, 'reason', value.reason); data(this.honor, 'textKey', value.textKey);
+      data(this.honor, 'ally', String(value.isMate));
       this.bindImage(this.honorBg, bannerCatalog.bitmaps.honorBackground, false);
       this.bindImage(this.honorKillerFrame, bannerCatalog.bitmaps[value.isMate ? 'allyFrame' : 'enemyFrame']);
       this.bindImage(this.honorVictimFrame, bannerCatalog.bitmaps[value.isMate ? 'enemyFrame' : 'allyFrame']);
       this.paintPortrait(this.honorKiller, value.killer ? roboPortrait(catalog, this.catalog, value.killer) : null);
       this.paintPortrait(this.honorVictim, value.victim ? roboPortrait(catalog, this.catalog, value.victim) : null);
-      this.honorKillerFrame.hidden = this.honorKiller.node.hidden;
-      this.honorVictimFrame.hidden = this.honorVictim.node.hidden;
+      flag(this.honorKillerFrame, 'hidden', this.honorKiller.node.hidden);
+      flag(this.honorVictimFrame, 'hidden', this.honorVictim.node.hidden);
       text(this.honorName, value.name); text(this.honorTip, value.tip);
       // These spans have no padding/width constraint, so bounds measure only
       // the actual localized text. One layout read per cue, never per frame.
@@ -867,29 +883,29 @@ export class RoboHud {
   animateAnnouncement(now) {
     const phase = nativeHonorPhase(this.honorCurrent, now);
     if (!phase) { this.hideAnnouncement(); return; }
-    this.honor.hidden = false;
+    flag(this.honor, 'hidden', false);
     this.honor.style.opacity = String(phase.alpha);
     this.honorName.style.opacity = this.honorTip.style.opacity = String(phase.labelAlpha);
   }
   hideAnnouncement() {
     if (!this.honorCurrent && this.honor.hidden) return;
-    this.honor.hidden = true; this.honorCurrent = null;
+    flag(this.honor, 'hidden', true); this.honorCurrent = null;
     for (const target of [this.honorKiller, this.honorVictim]) {
-      this.setAnimation(target, null); target.node.hidden = true;
+      this.setAnimation(target, null); flag(target.node, 'hidden', true);
       target.image.removeAttribute('src');
       for (const layer of target.layers) layer.style.backgroundImage = 'none';
     }
-    this.honorKillerFrame.hidden = this.honorVictimFrame.hidden = true;
+    flag(this.honorKillerFrame, 'hidden', true); flag(this.honorVictimFrame, 'hidden', true);
     text(this.honorName, ''); text(this.honorTip, '');
   }
   updateRelive(state, catalog, self, feed, spectator, now) {
     const dead = (self.dead || self.hp <= 0) && !state.result;
-    this.relive.hidden = !dead; this.spectate.hidden = !dead;
+    flag(this.relive, 'hidden', !dead); flag(this.spectate, 'hidden', !dead);
     if (!dead) { this.deathPresentation = null; return; }
     const respawn = state.respawns?.[String(self.accountId)];
     const seconds = finite(respawn?.expiresAt) ? Math.max(0, Math.ceil((respawn.expiresAt - now) / 1000)) : null;
     // ReliveProxy hides its timer panel on timeout; only server packets revive the actor.
-    this.relive.hidden = seconds == null || seconds <= 0;
+    flag(this.relive, 'hidden', seconds == null || seconds <= 0);
     const deathKey = `${self.objectId}:${self.lifeEpoch}:${self.deathAt}`;
     if (this.deathPresentation?.key !== deathKey) this.deathPresentation = {key: deathKey, killer: null};
     if (!this.deathPresentation.killer) {
@@ -924,12 +940,12 @@ export class RoboHud {
   }
   clear() {
     this.clearSkillHover();
-    this.root.hidden = true; this.last = null; this.rows.forEach(row => this.releaseNode(row.button)); this.rows.clear();
+    flag(this.root, 'hidden', true); this.last = null; this.rows.forEach(row => this.releaseNode(row.button)); this.rows.clear();
     this.hideAnnouncement(); this.honorHistory = [];
-    this.roundBanner.hidden=true;this.roundBannerKey=null;this.roundBanner.getAnimations?.().forEach(a=>a.cancel());
-    this.deathTrophies.flat().forEach(image=>{image.hidden=true;});
+    flag(this.roundBanner, 'hidden', true);this.roundBannerKey=null;this.roundBanner.getAnimations?.().forEach(a=>a.cancel());
+    this.deathTrophies.flat().forEach(image=>{flag(image, 'hidden', true);});
     this.rosterRows = []; this.skillRows = []; this.feed.replaceChildren(); this.feedRows.clear(); this.buffs.replaceChildren();
-    this.chatLog.replaceChildren(); this.chatForm.hidden = true; this.settingsMenu.hidden = true;
+    this.chatLog.replaceChildren(); flag(this.chatForm, 'hidden', true); flag(this.settingsMenu, 'hidden', true);
     this.feedKey = this.buffKey = this.chatKey = this.lifeKey = this.buffVersion = null;
     this.buffNodes = []; this.buffSource = null; this.deathPresentation = null;
     this.animationTargets.forEach(target => this.setAnimation(target, null)); this.animationTargets.clear();
