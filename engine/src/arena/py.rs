@@ -9,7 +9,7 @@ use pyo3::types::{PyBytes, PyDict};
 use crate::geometry::{Point, Rect};
 use crate::tables::py::PyTables;
 
-use super::bots::Difficulty;
+use super::bots::{Difficulty, Policy};
 use super::{
     entry, pk_rules, Arena, ArenaError, ArenaSpec, Attribute, BotSpec, Id, Ms, NpcSpec, Out, PlayerSpec,
 };
@@ -101,7 +101,8 @@ impl PyArena {
     #[new]
     #[pyo3(signature = (tables, *, scene_id, map_id, width, height, bounds, walls, movement_walls, npcs, spawns,
                         respawns, air_drops, players, seed_hex, now, uid, ranked, bots=Vec::new(),
-                        bot_difficulty=(String::from("normal"), String::from("normal"))))]
+                        bot_difficulty=(String::from("normal"), String::from("normal")),
+                        bot_policy=(String::from("legacy"), String::from("legacy"))))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         tables: PyRef<'_, PyTables>,
@@ -123,11 +124,15 @@ impl PyArena {
         ranked: bool,
         bots: Vec<BotTuple>,
         bot_difficulty: (String, String),
+        bot_policy: (String, String),
     ) -> PyResult<Self> {
         let level = |name: &str| {
             Difficulty::from_name(name).ok_or_else(|| PyValueError::new_err(format!("bot difficulty {name:?}")))
         };
         let bot_difficulty = [level(&bot_difficulty.0)?, level(&bot_difficulty.1)?];
+        let policy =
+            |name: &str| Policy::from_name(name).ok_or_else(|| PyValueError::new_err(format!("bot policy {name:?}")));
+        let bot_policy = [policy(&bot_policy.0)?, policy(&bot_policy.1)?];
         let mut specs = Vec::with_capacity(players.len());
         for (object_id, camp, acct_id, name, tank_id, tank_level, tank_strength, in_room, military, crystals) in players
         {
@@ -182,6 +187,7 @@ impl PyArena {
                 )
                 .collect(),
             bot_difficulty,
+            bot_policy,
             seed_hex: seed_hex.to_string(),
             now,
             uid,

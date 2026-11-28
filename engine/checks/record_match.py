@@ -13,16 +13,18 @@ Usage:
 Options:
     --start FILE      start arguments as JSON (default: fixtures/start_5v5.json)
     --map ID          map of the room
-    --policy NAME     bot AI for the two camps: legacy or elite_v1
+    --policy A[,B]    bot AI of camp 1 and of camp 2 (one name: both camps): legacy or elite_v1
     --difficulty A,B  bot level of camp 1 and of camp 2: normal, hard or nightmare
     --tanks A,B,...   tank IDs for object 1 (the player) to object 10
     --bots N          keep only the first N bots of each camp
+    --bot-build       each bot has crystals and the military rank (bot_loadouts.apply)
     --humans N        1 to 10 players; player 2 is in camp 2, player 3 in camp 1 and so on.
                       Each player after the first replaces the first bot of its camp.
     --crystals        each player has crystals of each kind, with different values
     --level L         the tank level of the players (1 to 6)
     --strength S      the strengthening level of the tanks of the players
     --ranked          a ranked room
+    --quanvu-hint     the room shows the execute hint of Quan Vu to its players
     --forfeit TICK    the last player gives up at this tick, which ends a ranked match
     --seconds S       game time to record (default: until the match ends, 400 at most)
     --inputs N        the player sends a move or a basic attack on each Nth tick (0: none)
@@ -113,9 +115,12 @@ def start_arguments(options):
         for room in (config, state['room']):
             room['map_id'] = options.map
     if options.policy:
+        policies = options.policy.split(',') * 2
+        if any(policy not in ('legacy', 'elite_v1') for policy in policies):
+            raise SystemExit(f'unknown --policy {options.policy}')
         for room in (config, state['room']):
-            room['bot_ai'] = options.policy
-            room['bot_ai_camps'] = {'1': options.policy, '2': options.policy}
+            room['bot_ai'] = policies[0]
+            room['bot_ai_camps'] = {'1': policies[0], '2': policies[1]}
     if options.difficulty:
         levels = dict(zip('12', options.difficulty.split(',')))
         for room in (config, state['room']):
@@ -129,8 +134,15 @@ def start_arguments(options):
         for bot, tank in zip(bots, tanks[1:]):
             bot.update(tank_id=tank, cosmetics_tank_id=tank, tank_ext=bot_setup.AI_EXTERNALS.get(tank, 0),
                        name=f'{bot_setup.AI_TANKS.get(tank, tank)} {bot["object_id"] - 1}')
+    if options.bot_build:
+        import bot_loadouts
+        for bot in bots:
+            bot_loadouts.apply(bot, {'bot_crystals': True, 'bot_military': True})
     if options.ranked:
         config['ranked'] = True
+    if options.quanvu_hint:
+        for room in (config, state['room']):
+            room['quanvu_execute_hint'] = True
     for number, (camp, object_id) in enumerate(seats, 1):
         other = battle_journal.unpack(battle_journal.pack(state))
         other.update(char_id=profile + number, char_uuid=f'multiplayer-char-{profile + number}',
@@ -158,15 +170,17 @@ def main():
     parser.add_argument('out', type=Path)
     parser.add_argument('--start', default=str(HERE / 'fixtures' / 'start_5v5.json'))
     parser.add_argument('--map', type=int)
-    parser.add_argument('--policy', choices=('legacy', 'elite_v1'))
+    parser.add_argument('--policy')
     parser.add_argument('--difficulty')
     parser.add_argument('--tanks')
     parser.add_argument('--bots', type=int)
+    parser.add_argument('--bot-build', action='store_true')
     parser.add_argument('--humans', type=int, choices=range(1, 11), default=1)
     parser.add_argument('--crystals', action='store_true')
     parser.add_argument('--level', type=int, choices=range(1, 7))
     parser.add_argument('--strength', type=int)
     parser.add_argument('--ranked', action='store_true')
+    parser.add_argument('--quanvu-hint', action='store_true')
     parser.add_argument('--forfeit', type=int)
     parser.add_argument('--seconds', type=float, default=400)
     parser.add_argument('--inputs', type=int, default=7)

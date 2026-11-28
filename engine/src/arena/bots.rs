@@ -1,5 +1,6 @@
 //! The bots of a room with the policy `legacy` (`server/bot_ai.py`), with the parts of
 //! `bot_obstacles.py`, `bot_difficulty.py` and `base_mode.firing_position` that they use.
+//! The bots with the policy `elite_v1` ("Bot V3", `elite.rs`) use these functions too.
 //!
 //! A bot acts on what its camp saw at its last decision, not on the state of the
 //! arena now. Each function follows the Python function of the same name, and uses the
@@ -14,7 +15,27 @@ use crate::protocol::{self, Scene, Writer};
 use super::actor::{pack_i16, scene, DIRECTIONS};
 use super::bot_kits::{kit_for, try_choices, Fight};
 use super::tanks::{Action, TankState};
-use super::{map_objects, sum_floats, ActorEvent, Arena, AttackKey, Callback, Id, Ms, Out, R};
+use super::{elite, map_objects, pro_navigation, sum_floats, ActorEvent, Arena, AttackKey, Callback, Id, Ms, Out, R};
+
+/// The AI of the bots of one camp (`bot_policy.policy_for`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Policy {
+    /// "Bot gốc" (`legacy`).
+    #[default]
+    Legacy,
+    /// "Bot V3" (`elite_v1`).
+    Elite,
+}
+
+impl Policy {
+    pub fn from_name(name: &str) -> Option<Policy> {
+        match name {
+            "legacy" => Some(Policy::Legacy),
+            "elite_v1" => Some(Policy::Elite),
+            _ => None,
+        }
+    }
+}
 
 /// The level of the bots of one camp (`bot_difficulty.LEVELS`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -26,15 +47,20 @@ pub enum Difficulty {
 }
 
 /// The constants of the AI for one level (`bot_difficulty._AI`).
-struct Tuning {
+pub(super) struct Tuning {
     /// The factor of the random aim error.
-    error: f64,
+    pub(super) error: f64,
     /// The limits of the part of the target motion that the bot aims for.
     legacy_lead: (f64, f64),
+    /// The part of the target motion that a Bot V3 bot aims for with a basic attack.
+    pub(super) elite_lead: f64,
     /// The limits of the time between two decisions, in ms.
     legacy_notice: (i64, i64),
+    pub(super) elite_notice: (i64, i64),
     /// The miss distance at which a bullet that the bot sees starts a step to the side.
     dodge: f64,
+    /// The danger of the bullets at which a Bot V3 bot steps to the side.
+    pub(super) risk: f64,
 }
 
 impl Difficulty {
@@ -68,25 +94,34 @@ impl Difficulty {
         }
     }
 
-    fn tuning(self) -> Tuning {
+    pub(super) fn tuning(self) -> Tuning {
         match self {
             Difficulty::Normal => Tuning {
                 error: 1.0,
                 legacy_lead: (0.5, 0.95),
+                elite_lead: 0.5,
                 legacy_notice: (180, 350),
+                elite_notice: (180, 220),
                 dodge: 68.0,
+                risk: 18.0,
             },
             Difficulty::Hard => Tuning {
                 error: 0.6,
                 legacy_lead: (0.7, 1.0),
+                elite_lead: 0.7,
                 legacy_notice: (180, 240),
+                elite_notice: (180, 200),
                 dodge: 84.0,
+                risk: 12.0,
             },
             Difficulty::Nightmare => Tuning {
                 error: 0.35,
                 legacy_lead: (0.8, 1.05),
+                elite_lead: 0.85,
                 legacy_notice: (180, 210),
+                elite_notice: (180, 190),
                 dodge: 96.0,
+                risk: 8.0,
             },
         }
     }
@@ -107,6 +142,8 @@ pub struct Observation {
     pub barrier: Option<Rect>,
     /// The keys that the kit of the bot adds (`BotKit::observation`).
     pub kit: Option<Box<dyn TankState>>,
+    /// The fields that a Bot V3 bot adds (`bot_elite.observe`).
+    pub elite: Option<elite::Sample>,
 }
 
 /// A projectile of the other camp that the bot saw (a row of `brain['bullets']`).
@@ -150,6 +187,18 @@ pub struct Brain {
     pub objective: Option<&'static str>,
     /// The keys that the kit of the bot adds to the brain.
     pub kit: Option<Box<dyn TankState>>,
+    /// Bot V3: `elite_micro_policy == 'legacy_contact'`. The last decision used the
+    /// legacy fight code, because the camp saw an enemy tank near the bot.
+    pub contact: bool,
+    /// Bot V3: `elite_target_generation` and `elite_target_until`, the lock on the target.
+    pub elite_target_generation: Option<u32>,
+    pub elite_target_until: Ms,
+    /// Bot V3: `elite_contact_target` and `elite_contact_generation`, the target of the
+    /// last fight in contact.
+    pub elite_contact_target: Option<Id>,
+    pub elite_contact_generation: Option<u32>,
+    /// Bot V3: `pro_fire_plan`, the basic attack that the bot holds between decisions.
+    pub fire_plan: Option<elite::FirePlan>,
 }
 
 impl Brain {
@@ -174,6 +223,11 @@ impl Brain {
         if let Some(kit) = &mut self.kit {
             kit.rebase(&shift);
         }
+        shift(&mut self.elite_target_until);
+        if let Some(plan) = &mut self.fire_plan {
+            shift(&mut plan.observed_at);
+            shift(&mut plan.contact.observed_at);
+        }
     }
 }
 
@@ -186,12 +240,15 @@ pub struct Caches {
     siege_cells: Vec<((Id, u64, bool), Vec<Point>)>,
     /// `nav.obstacle_probes`: the map without some obstacles.
     probes: Vec<(Vec<[u64; 4]>, BattleMap)>,
+    /// The open 24 px steps of each node of the Bot V3 route search.
+    pub(super) steps: pro_navigation::StepMemo,
 }
 
 impl Caches {
     pub(crate) fn clear(&mut self) {
         self.siege_cells.clear();
         self.probes.clear();
+        self.steps.clear();
     }
 }
 
@@ -211,7 +268,7 @@ fn cell(point: Point) -> Point {
 }
 
 /// The eight walk steps from `pos`, sorted as Python sorts `(distance, index, point)`.
-fn steps_toward(pos: Point, waypoint: Point) -> Vec<(f64, usize, Point)> {
+pub(super) fn steps_toward(pos: Point, waypoint: Point) -> Vec<(f64, usize, Point)> {
     let mut steps: Vec<(f64, usize, Point)> = DIRECTIONS[..8]
         .iter()
         .enumerate()
@@ -256,7 +313,11 @@ pub(crate) fn tick(arena: &mut Arena, now: Ms) -> R<Vec<Out>> {
                 ..Default::default()
             };
         }
-        let result = think(arena, i, &mut brain, now);
+        let result = if elite::policy(arena, i) == Policy::Elite {
+            elite::think(arena, i, &mut brain, now)
+        } else {
+            think(arena, i, &mut brain, now)
+        };
         arena.bot_brains.insert(id, brain);
         packets.extend(result?);
         if arena.pk.finished {
@@ -273,7 +334,7 @@ fn think(arena: &mut Arena, i: usize, brain: &mut Brain, now: Ms) -> R<Vec<Out>>
         // The bot acts on the observation before this one, then looks for the next decision.
         let seen = std::mem::take(&mut brain.observations);
         let geometry = arena.geometry_version;
-        packets.extend(decide(arena, i, brain, &seen, now)?);
+        packets.extend(decide(arena, i, brain, &seen, None, now)?);
         // `rebuild_geometry` resets all brains; this brain is out of `bot_brains` now.
         if arena.geometry_version != geometry {
             brain.repath_at = 0;
@@ -317,7 +378,7 @@ fn visible_kind(arena: &Arena, observer: usize, target: usize, now: Ms) -> R<Opt
 
 /// `observe(arena, actor, brain, now)`: the enemies and the obstacles that a tank of the
 /// camp sees. `previous` is the observation before this one, for the speed of a target.
-fn observe(arena: &Arena, i: usize, previous: &[Observation], now: Ms) -> R<Vec<Observation>> {
+pub(super) fn observe(arena: &Arena, i: usize, previous: &[Observation], now: Ms) -> R<Vec<Observation>> {
     let camp = arena.actors[i].camp;
     let scouts: Vec<Point> = (0..arena.actors.len())
         .filter(|&a| arena.actors[a].alive() && arena.actors[a].camp == camp && !arena.actors[a].is_npc())
@@ -368,6 +429,7 @@ fn observe(arena: &Arena, i: usize, previous: &[Observation], now: Ms) -> R<Vec<
             observed_at: now,
             barrier,
             kit,
+            elite: None,
         });
     }
     Ok(seen)
@@ -375,7 +437,7 @@ fn observe(arena: &Arena, i: usize, previous: &[Observation], now: Ms) -> R<Vec<
 
 /// `observe_bullets(arena, actor, now)`: the projectiles of the other camp that the bot
 /// sees now, in the order of the event heap.
-fn observe_bullets(arena: &Arena, i: usize, now: Ms) -> Vec<SeenBullet> {
+pub(super) fn observe_bullets(arena: &Arena, i: usize, now: Ms) -> Vec<SeenBullet> {
     let pos = arena.position_at(i, now);
     let camp = arena.actors[i].camp;
     let mut seen = Vec::new();
@@ -415,7 +477,7 @@ fn observe_bullets(arena: &Arena, i: usize, now: Ms) -> Vec<SeenBullet> {
 }
 
 /// `evade(arena, actor, brain, now)`: a step to the side of a bullet that comes near.
-fn evade(arena: &Arena, i: usize, brain: &mut Brain, now: Ms) {
+pub(super) fn evade(arena: &Arena, i: usize, brain: &mut Brain, now: Ms) {
     let pos = arena.position_at(i, now);
     let dodge = arena.actors[i].info.difficulty.tuning().dodge;
     let side = if arena.actors[i].id % 2 == 1 { 1.0 } else { -1.0 };
@@ -459,7 +521,7 @@ fn stop(arena: &mut Arena, i: usize, now: Ms) -> R<Vec<Out>> {
 }
 
 /// The positions of the tanks of the camp that are in the way of a walk.
-fn friends(arena: &Arena, i: usize, now: Ms) -> Vec<Point> {
+pub(super) fn friends(arena: &Arena, i: usize, now: Ms) -> Vec<Point> {
     let actor = &arena.actors[i];
     (0..arena.actors.len())
         .filter(|&a| {
@@ -471,7 +533,7 @@ fn friends(arena: &Arena, i: usize, now: Ms) -> Vec<Point> {
 }
 
 /// `walk(arena, actor, brain, goal, now)`: one step of 24 px on the route to the goal.
-fn walk(arena: &mut Arena, i: usize, brain: &mut Brain, goal: Point, now: Ms) -> R<Vec<Out>> {
+pub(super) fn walk(arena: &mut Arena, i: usize, brain: &mut Brain, goal: Point, now: Ms) -> R<Vec<Out>> {
     if arena.blocked(i, true, now)? || arena.speed(i, now)? <= 0 {
         return Ok(Vec::new());
     }
@@ -486,7 +548,20 @@ fn walk(arena: &mut Arena, i: usize, brain: &mut Brain, goal: Point, now: Ms) ->
     let nearby: Vec<Point> = friends.iter().copied().filter(|&p| dist(pos, p) < 240.0).collect();
     if now >= brain.repath_at {
         let blockers: &[Point] = if now < brain.avoid_allies_until { &nearby } else { &[] };
-        brain.path = arena.nav.path(&arena.map, pos, goal, &brain.repair_threats, blockers);
+        brain.path = if elite::policy(arena, i) == Policy::Elite {
+            let caches = &mut arena.bot_caches.steps;
+            pro_navigation::path(
+                &mut arena.nav,
+                &arena.map,
+                caches,
+                pos,
+                goal,
+                &brain.repair_threats,
+                blockers,
+            )
+        } else {
+            arena.nav.path(&arena.map, pos, goal, &brain.repair_threats, blockers)
+        };
         brain.repath_at = now + 1000;
     }
     let arrived = brain.path.iter().take_while(|&&p| dist(pos, p) < 18.0).count();
@@ -590,7 +665,22 @@ fn legacy_aim(arena: &mut Arena, i: usize, observation: &Observation, now: Ms) -
 }
 
 /// `perform(arena, actor, slot, dest, target, now)`: the bot uses a skill slot.
+///
+/// A Bot V3 bot does not fire a basic attack at the target of its fight
+/// (`_pro_cast_context`, `Arena::elite.cast_context`) when it saw a guard against bullets.
 pub(crate) fn perform(arena: &mut Arena, i: usize, slot: u8, dest: Point, target: Id, now: Ms) -> R<Vec<Out>> {
+    if slot == 0 && elite::policy(arena, i) == Policy::Elite {
+        if let Some(context) = &arena.elite.cast_context {
+            if context.observed_at == now
+                && context.sample.id == target
+                && context.cursor == dest
+                && arena.actors[i].cooldown(0).is_some_and(|end| end <= now)
+                && !elite::basic_target_open(&context.sample, now)
+            {
+                return Ok(Vec::new());
+            }
+        }
+    }
     let kit = kit_for(arena.actors[i].info.tank_id);
     if !(kit.can_perform)(arena, i, now)? {
         return Ok(Vec::new());
@@ -626,7 +716,7 @@ pub(crate) fn perform(arena: &mut Arena, i: usize, slot: u8, dest: Point, target
 
 /// `useful_last_stand(actor, allies, tanks, now)`: with few HP, the bot stays in a
 /// fight that its camp can win.
-fn useful_last_stand(arena: &Arena, i: usize, allies: &[usize], tanks: &[&Observation], now: Ms) -> R<bool> {
+pub(super) fn useful_last_stand(arena: &Arena, i: usize, allies: &[usize], tanks: &[&Observation], now: Ms) -> R<bool> {
     let pos = arena.position_at(i, now);
     let close: Vec<&&Observation> = tanks.iter().filter(|s| dist(pos, s.pos) <= 360.0).collect();
     let support = allies
@@ -673,7 +763,7 @@ fn support(
 
 /// `seek_repair(arena, actor, brain, seen, now)`: the bot selects a repair box and a
 /// point at the box. True when the bot goes to a repair box.
-fn seek_repair(arena: &mut Arena, i: usize, brain: &mut Brain, seen: &[&Observation], now: Ms) -> bool {
+pub(super) fn seek_repair(arena: &mut Arena, i: usize, brain: &mut Brain, seen: &[&Observation], now: Ms) -> bool {
     let (id, camp) = (arena.actors[i].id, arena.actors[i].camp);
     if now < arena.actors[i].repair_ready_at || arena.has_buff(id, 10, now) {
         return false;
@@ -766,7 +856,7 @@ fn seek_repair(arena: &mut Arena, i: usize, brain: &mut Brain, seen: &[&Observat
 
 /// `advance_goal(arena, actor, brain, now)`: a point on the lane of the bot between the
 /// start points of the two camps.
-fn advance_goal(arena: &Arena, i: usize, brain: &mut Brain, now: Ms) -> Point {
+pub(super) fn advance_goal(arena: &Arena, i: usize, brain: &mut Brain, now: Ms) -> Point {
     let actor = &arena.actors[i];
     let start = arena.spawn(actor.camp, 0, false);
     let end = arena.spawn(3 - actor.camp, 0, false);
@@ -881,7 +971,7 @@ fn note_blockage(arena: &mut Arena, i: usize, brain: &mut Brain, waypoint: Point
 
 /// `bot_obstacles.selected(brain, seen, objective, position)`: the obstacle of the
 /// route, when the bot sees it and is near the place where the obstacle stopped it.
-fn selected<'a>(
+pub(super) fn selected<'a>(
     brain: &mut Brain,
     seen: &[&'a Observation],
     objective: Option<Point>,
@@ -964,7 +1054,7 @@ fn siege_cells(arena: &mut Arena, target: usize, reach: f64, near: bool) -> &[Po
 
 /// `base_mode.firing_position(arena, actor, target, now)`: a cell that the bot can
 /// reach and from which it can hit the obstacle.
-fn firing_position(arena: &mut Arena, i: usize, target: usize, reach: f64, now: Ms) -> R<Option<Point>> {
+pub(super) fn firing_position(arena: &mut Arena, i: usize, target: usize, reach: f64, now: Ms) -> R<Option<Point>> {
     let pos = arena.position_at(i, now);
     let Some(source) = arena.nav.nearest(&arena.map, pos) else {
         return Ok(None);
@@ -1015,7 +1105,17 @@ fn firing_position(arena: &mut Arena, i: usize, target: usize, reach: f64, now: 
 
 /// `decide(arena, actor, brain, seen, now)`: the bot selects its goal and its target
 /// from the last observation, and then fights.
-fn decide(arena: &mut Arena, i: usize, brain: &mut Brain, seen: &[Observation], now: Ms) -> R<Vec<Out>> {
+///
+/// A Bot V3 bot in contact (`elite.rs`) gives the goal of its brain before its decision
+/// in `contact`. Then the bot aims and fights with the functions of `bot_elite`.
+pub(super) fn decide(
+    arena: &mut Arena,
+    i: usize,
+    brain: &mut Brain,
+    seen: &[Observation],
+    contact: Option<Option<Point>>,
+    now: Ms,
+) -> R<Vec<Out>> {
     let pos = arena.position_at(i, now);
     let (id, camp, spawn_index, tank) = {
         let actor = &arena.actors[i];
@@ -1098,7 +1198,11 @@ fn decide(arena: &mut Arena, i: usize, brain: &mut Brain, seen: &[Observation], 
     };
     brain.target = Some(target.id);
     let distance = dist(pos, target.pos);
-    let dest = legacy_aim(arena, i, target, now);
+    let dest = if contact.is_some() {
+        elite::aim(arena, i, target, now)
+    } else {
+        legacy_aim(arena, i, target, now)
+    };
     let exclude: Vec<Rect> = target.barrier.into_iter().collect();
     let blocked = arena.map.wall_contact(pos, target.pos, 0.0, &exclude, false).is_some();
     let outnumbered = tanks.len() > allies.len() + 1;
@@ -1133,11 +1237,26 @@ fn decide(arena: &mut Arena, i: usize, brain: &mut Brain, seen: &[Observation], 
         let length = at_least_one(distance);
         brain.goal = Some((pos.0 - side * dy / length * 72.0, pos.1 + side * dx / length * 72.0));
     }
+    if let Some(previous_goal) = contact {
+        let rows: Vec<&Observation> = seen.iter().collect();
+        let fight = elite::Fight {
+            seen: &rows,
+            nearby: &nearby,
+            allies: &allies,
+            target,
+            dest,
+            retreat,
+            blocked,
+            recovering,
+        };
+        return elite::combat(arena, i, brain, fight, Some(previous_goal), now);
+    }
+    let rows: Vec<&Observation> = seen.iter().collect();
     let fight = Fight {
         allies: &allies,
         target,
         nearby: &nearby,
-        seen,
+        seen: &rows,
         dest,
         retreat,
         blocked,
@@ -1148,7 +1267,7 @@ fn decide(arena: &mut Arena, i: usize, brain: &mut Brain, seen: &[Observation], 
 }
 
 /// `_native_combat(...)`: the kit of the tank selects the skill, then the basic attack.
-fn native_combat(arena: &mut Arena, i: usize, brain: &mut Brain, fight: &Fight) -> R<Vec<Out>> {
+pub(super) fn native_combat(arena: &mut Arena, i: usize, brain: &mut Brain, fight: &Fight) -> R<Vec<Out>> {
     let now = fight.now;
     let target = fight.target;
     let pos = arena.position_at(i, now);
@@ -1163,8 +1282,7 @@ fn native_combat(arena: &mut Arena, i: usize, brain: &mut Brain, fight: &Fight) 
     if let Some(packets) = (kit.channel)(arena, i, fight)? {
         return Ok(packets);
     }
-    let all: Vec<&Observation> = fight.seen.iter().collect();
-    let rows = if tank == 10000112 { &all[..] } else { fight.nearby };
+    let rows = if tank == 10000112 { fight.seen } else { fight.nearby };
     let packets = support(arena, i, fight.allies, rows, now, Some(brain), fight.recovering)?;
     if !packets.is_empty() {
         return Ok(packets);

@@ -7,7 +7,7 @@
 //!
 //! The arena has the rules of these rooms only: the maps of `SUPPORTED_MAPS`, and
 //! players and bots with the tanks of `tanks::ALL`. The bots have the policy
-//! `legacy` (`bots.rs`). `Arena::new` gives
+//! `legacy` (`bots.rs`) or `elite_v1` (`elite.rs`). `Arena::new` gives
 //! `ArenaError::Unsupported` for all other rooms, and the server then uses the Python
 //! engine for that room.
 
@@ -16,12 +16,15 @@ pub mod bots;
 pub mod bot_kits;
 mod dict;
 mod combat;
+mod elite;
 mod entry;
 mod map_objects;
 mod pk_rules;
+mod pro_navigation;
 #[cfg(feature = "python")]
 pub mod py;
 pub mod tanks;
+mod teamwork;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -654,10 +657,12 @@ pub struct ArenaSpec {
     /// The players in the order of `multiplayer_players`. The owner of the room has
     /// the object ID 1.
     pub players: Vec<PlayerSpec>,
-    /// The bots in the order of `room_bots(state)`. All bots have the policy `legacy`.
+    /// The bots in the order of `room_bots(state)`.
     pub bots: Vec<BotSpec>,
     /// The level of the bots of camp 1 and of camp 2 (`bot_difficulty_camps`).
     pub bot_difficulty: [bots::Difficulty; 2],
+    /// The AI of the bots of camp 1 and of camp 2 (`bot_policy.policy_for`).
+    pub bot_policy: [bots::Policy; 2],
     /// The seed of the random generator, as hexadecimal text.
     pub seed_hex: String,
     /// The clock of the match at the start.
@@ -716,6 +721,8 @@ pub struct Arena {
     /// The count of `rebuild_geometry` calls: a bot that destroys an obstacle in its
     /// own decision plans its route again, as the other bots do.
     pub(crate) geometry_version: u64,
+    /// The policy of the bots of each camp, and the plans of the teams of Bot V3 bots.
+    pub(crate) elite: elite::State,
 }
 
 const BUFF_TABLE: &str = "BuffTemplate_table.xml";
@@ -833,6 +840,7 @@ impl Arena {
             nav: Navigation::new(),
             bot_caches: bots::Caches::default(),
             geometry_version: 0,
+            elite: elite::State::new(spec.bot_policy),
         };
         // The owner has the first start point of its camp.
         let mut indices = [0usize; 2];
@@ -870,6 +878,14 @@ impl Arena {
             let spawn = arena.spawn(bot.camp, spawn_index, false);
             let actor = arena.new_bot(bot, spec.bot_difficulty[side], spawn, spawn_index, now)?;
             arena.add_actor(actor);
+        }
+        // Bot V3 reads the kits of all tanks of the room; the engine has the Gundam part only.
+        let gundams = spec.players.iter().map(|p| p.tank_id).chain(spec.bots.iter().map(|b| b.tank_id));
+        let elite_bots = spec.bots.iter().any(|bot| spec.bot_policy[usize::from(bot.camp) - 1] == bots::Policy::Elite);
+        if elite_bots {
+            if let Some(tank) = gundams.into_iter().find(|&tank| tank != 10000019) {
+                return unsupported(format!("Bot V3 bots with the tank {tank}"));
+            }
         }
         // `self.bot=next(a for a in self.actors.values() if a.camp!=camp)`.
         if arena.actors.iter().all(|actor| actor.camp == host.camp) {
@@ -1141,6 +1157,7 @@ impl Arena {
             brain.repath_at = 0;
             brain.path.clear();
         }
+        self.elite.rebase(shift);
         let pk = &mut self.pk;
         shift(&mut pk.begin);
         shift(&mut pk.end);

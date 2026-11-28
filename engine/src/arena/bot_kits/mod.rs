@@ -30,7 +30,7 @@ pub struct Fight<'a> {
     /// The rows that the bot can select (`nearby` after the obstacle filter).
     pub nearby: &'a [&'a Observation],
     /// All rows of the last observation (`seen`).
-    pub seen: &'a [Observation],
+    pub seen: &'a [&'a Observation],
     pub dest: Point,
     pub retreat: bool,
     pub blocked: bool,
