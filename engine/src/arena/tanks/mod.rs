@@ -35,10 +35,12 @@ pub(crate) mod gundam;
 pub(crate) mod hulk;
 pub(crate) mod hulu;
 pub(crate) mod ironman;
+pub(crate) mod kirito;
 pub(crate) mod legolas;
 pub(crate) mod lubu;
 pub(crate) mod luffy;
 pub(crate) mod mermaid;
+pub(crate) mod mulan;
 pub(crate) mod ox;
 pub(crate) mod panda;
 pub(crate) mod pikachu;
@@ -596,6 +598,8 @@ pub(crate) static ALL: &[&TankRules] = &[
     &lubu::RULES,
     &zoro::RULES,
     &swordgod::RULES,
+    &kirito::RULES,
+    &mulan::RULES,
 ];
 
 /// The kit of a tank, or `None` when the engine does not have it.
