@@ -9,6 +9,42 @@ from combat_data import table_row
 from cpp_backend import create_index
 
 
+# Map12's native data12_c.map keeps its terrain only in the 24px grid, and the
+# imported table holds just its NPC objects. The server then let tanks and
+# bullets cross the lava and rock that the client blocks, and four spawn and
+# six respawn slots sit inside that rock: the client predicts no step from a
+# blocked pose, so a tank placed there never moves. These are the grid's -1
+# cells (block walking and bullets) merged into exact rectangles, and the
+# blocked slots moved to the nearest clear pose of their base that stays 72px
+# from the other slots of the same list. Players keep their saved database,
+# so the repair is applied here and not to the stored table.
+MAP12_TERRAIN = (
+    (0,0,1992,168), (0,168,96,528), (1176,168,1560,240), (1872,168,1992,312), (1152,240,1560,264),
+    (1128,264,1560,312), (816,312,840,504), (1152,312,1560,336), (1920,312,1992,480),
+    (576,336,600,528), (1440,336,1536,384), (1464,384,1536,408), (1464,408,1560,432),
+    (1512,432,1560,504), (1896,480,1992,720), (792,504,864,552), (1128,504,1152,528),
+    (0,528,264,576), (480,528,624,576), (1104,528,1176,576), (0,576,96,864), (1128,576,1440,600),
+    (1128,600,1512,624), (1344,624,1368,648), (1416,624,1512,648), (1704,720,1752,768),
+    (1848,720,1992,768), (1704,768,1728,840), (1896,768,1992,1056), (0,864,264,912),
+    (0,912,96,1464), (1032,960,1440,1008), (1704,960,1728,1056), (1032,1008,1056,1080),
+    (1416,1008,1440,1056), (432,1056,864,1080), (1416,1056,1512,1104), (1680,1056,1992,1104),
+    (432,1080,456,1128), (840,1080,864,1272), (1416,1104,1440,1128), (1896,1104,1992,1464),
+    (1032,1176,1056,1248), (456,1224,720,1248), (1416,1224,1440,1248), (432,1248,720,1464),
+    (1032,1248,1440,1320), (0,1464,1992,1512))
+MAP12_SLOTS = dict(
+    spawns={'1':[(156,1260),(132,1116),(156,1188),(156,1332),(204,1116)],
+            '2':[(1836,348),(1860,492),(1836,420),(1836,276),(1788,492)]},
+    respawns={'1':[(156,1356),(132,1212),(156,1284),(204,1188),(276,1188)],
+              '2':[(1836,252),(1884,396),(1836,324),(1812,396),(1740,444)]})
+
+
+def _restore_map12(definition):
+    stored = {tuple(r) for r in definition['movement_walls']}
+    terrain = [r for r in MAP12_TERRAIN if r not in stored]
+    return dict(definition, walls=list(definition['walls'])+terrain,
+                movement_walls=list(definition['movement_walls'])+terrain, **MAP12_SLOTS)
+
+
 @lru_cache(maxsize=8)
 def _definition(database, map_id):
     if map_id == 40002:
@@ -22,7 +58,8 @@ def _definition(database, map_id):
     from pve_catalog import MAPS as PVE_MAPS
     if map_id not in (1,4,7,9,10,12,14,17,18,19,20,21,30,40,34,35,36,37,50,70,169,170)+PVE_MAPS:
         raise ValueError(f'Map {map_id} chưa có luật server; hãy chọn một map đã mở trong thiết lập trận bot.')
-    return setting(f'battle_map_{map_id}')
+    definition = setting(f'battle_map_{map_id}')
+    return _restore_map12(definition) if map_id == 12 else definition
 
 
 class BattleMap:
