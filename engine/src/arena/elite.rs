@@ -1272,7 +1272,9 @@ fn permitted(arena: &Arena, i: usize, now: Ms) -> R<bool> {
     if !actor.alive()
         || arena.blocked(i, false, now)?
         || arena.skill_sealed(i, 0, now)?
-        || untargetable(arena, i, now)?
+        // Stealth does not stop basic fire; stasis and phase forms still do.
+        || arena.in_stasis(i)
+        || actor.ext.damage_immune
         || actor.cooldown(0).is_none_or(|end| end > now)
     {
         return Ok(false);
