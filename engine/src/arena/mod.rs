@@ -895,6 +895,11 @@ impl Arena {
             if tanks::rules_for(bot.tank_id).is_none() {
                 return unsupported(format!("tank {}", bot.tank_id));
             }
+            // The Space of a Black Panther writes `info['damage_immune']` before
+            // `info['untargetable']`; the adapter adds the keys of a bot in the other order.
+            if bot.tank_id == tanks::panther::TANK {
+                return unsupported("a bot Black Panther");
+            }
             if !(1..=2).contains(&bot.camp) {
                 return unsupported("a bot without a camp");
             }
