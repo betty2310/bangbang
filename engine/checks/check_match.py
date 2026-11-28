@@ -168,8 +168,10 @@ CASES = (
      '--seed c51 --meet 100 --attack .8 --seconds 80 --pause 1051 --reconnect 2279'),
     ('k05_players_map4_crystals', 'rust', f'--bots 0 --humans 6 --tanks {K05_PLAYERS_4} {K05_OPTIONS} --map 4 '
      '--inputs 1 --seed d51 --meet 100 --attack .8 --crystals --seconds 80 --pause 2201 --reconnect 324'),
-    # A bot Kirito vanishes at the pause (info keys untargetable and damage_immune of a bot).
-    ('k05_bots_map34', 'rust', f'{K05_BOTS} --aim --map 34 --inputs 3 --seed c1 --seconds 80 --pause 748'),
+    # A bot Kirito vanishes at the pause; at the reconnect its vanish has ended, and its dictionary in
+    # state['bots'] keeps the info keys untargetable and damage_immune with False.
+    ('k05_bots_map34', 'rust', f'{K05_BOTS} --aim --map 34 --inputs 3 --seed c1 --seconds 80 --pause 748 '
+     '--reconnect 1500'),
     ('k05_bots_map4', 'rust', f'{K05_BOTS_4} --player-tanks --skill-targets --aim --crystals --map 4 --inputs 2 '
      '--seed c52 --humans 2 --difficulty nightmare,hard --seconds 80 --pause 569'),
     # Bots with the policy elite_v1: the team orders, the fights in contact, the held basic
