@@ -597,3 +597,15 @@ fn cast(arena: &mut Arena, i: usize, slot: u8, start: Point, dest: Point, _targe
     packets.push(cooldown_packet(arena, i, slot)?);
     Ok(packets)
 }
+
+/// `ai03_marks` of `bot_ai03.observation`: the stacks of a valid mark of this
+/// Scorpion on the target, when the mark comes from its current life.
+pub(crate) fn observed_stacks(arena: &Arena, i: usize, target: usize, now: Ms) -> R<i64> {
+    let Some(mark) = state(arena, i)?.marks.get(&arena.actors[target].id).cloned() else {
+        return Ok(0);
+    };
+    if mark.source_generation == arena.actors[i].generation && mark_valid(arena, i, target, mark.token, now, false)? {
+        return Ok(mark.stacks);
+    }
+    Ok(0)
+}

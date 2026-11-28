@@ -14,6 +14,7 @@
 
 pub(crate) mod ai01;
 pub(crate) mod ai02;
+pub(crate) mod ai03;
 
 use crate::geometry::{dist, Point};
 
@@ -310,7 +311,7 @@ pub(crate) const DEFAULT: BotKit = BotKit {
 };
 
 /// The kits of the engine.
-pub(crate) static ALL: &[&BotKit] = &[&ai01::KIT, &ai02::KIT];
+pub(crate) static ALL: &[&BotKit] = &[&ai01::KIT, &ai02::KIT, &ai03::KIT];
 
 /// The bot rules of a tank.
 pub(crate) fn kit_for(tank_id: i64) -> &'static BotKit {

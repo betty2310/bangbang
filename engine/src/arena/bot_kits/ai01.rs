@@ -55,7 +55,7 @@ fn last_stand(tank: i64) -> &'static [u8] {
 }
 
 /// `ratio(actor)`.
-fn ratio(arena: &Arena, i: usize) -> R<f64> {
+pub(super) fn ratio(arena: &Arena, i: usize) -> R<f64> {
     let actor = &arena.actors[i];
     Ok(actor.hp.div(&actor.max_hp, &CTX)?.to_f64())
 }
@@ -76,7 +76,7 @@ fn holds_close(_: &Arena, _: usize, _: f64) -> bool {
 }
 
 /// `aim_in_range(actor, dest, radius, now)`.
-fn aim_in_range(arena: &Arena, i: usize, dest: Point, radius: f64, now: Ms) -> Point {
+pub(super) fn aim_in_range(arena: &Arena, i: usize, dest: Point, radius: f64, now: Ms) -> Point {
     let pos = arena.position_at(i, now);
     let distance = dist(pos, dest);
     let fraction = (radius - 8.0) / if distance > 1.0 { distance } else { 1.0 };
