@@ -1,7 +1,7 @@
 import {visualPosition} from './combat_state.js';
 import {resourceSequence} from './battle_effects.js';
 import {selectionMode} from './m6_control_contract.js';
-import {OUT_OF_RANGE_MAX, clampToRange, outOfRangePreference} from './m87_out_of_range.js';
+import {OUT_OF_RANGE_MAX, RANGE_EDGE_MARGIN, clampToRange, outOfRangePreference} from './m87_out_of_range.js';
 
 /** Line skills whose data fields disagree with the server hit test
  * (server/*_actions.py). length: the server always travels this far, whatever
@@ -85,6 +85,21 @@ function drawSkillCircle(c,x,y,radius,now) {
   c.restore();
 }
 
+/** The cast range around the tank while a circle is placed. Kept quieter than
+ * the area itself; it lights up when the aim reaches the edge, which is where
+ * "max range" stops the circle. */
+function drawRangeRing(c,range,atEdge,now) {
+  if(!(range>0))return;
+  const full=Math.PI*2;
+  c.save();
+  c.fillStyle='rgba(2,240,255,.05)';c.beginPath();c.arc(0,0,range,0,full);c.fill();
+  c.shadowColor='rgba(2,240,255,.8)';c.shadowBlur=atEdge?8:4;
+  c.strokeStyle=atEdge?'rgba(10,218,238,.95)':'rgba(2,240,255,.75)';c.lineWidth=atEdge?2.5:2;
+  c.setLineDash([18,10]);c.lineDashOffset=-(now/4000)%1*28;
+  c.beginPath();c.arc(0,0,range,0,full);c.stroke();
+  c.restore();
+}
+
 export function drawNativeTargeting(view,state,now) {
   const input=view.input.snapshot(),self=state.actors[String(state.selfObjectId)];
   if(!self||self.dead||self.removed||self.hp<=0||state.result)return;
@@ -115,8 +130,12 @@ export function drawNativeTargeting(view,state,now) {
   if(!value)return;
   const c=view.context,origin=view.screenPoint(value.from.x,value.from.y),zoom=view.camera.zoom;
   c.save();c.translate(origin.x,origin.y);c.scale(zoom,zoom);
-  if(warning||hover||value.maxRing){c.strokeStyle=warning?'#ff0000':'#02f0ff';c.lineWidth=2;c.beginPath();c.arc(0,0,value.range,0,Math.PI*2);c.stroke();}
   const shape=warning?null:value.shape;
+  // A circle placed on the aim point always shows how far it can go.
+  const placed=shape?.kind==='circle'&&shape.x!==undefined;
+  const reach=Math.hypot(value.to.x-value.from.x,value.to.y-value.from.y);
+  if(placed)drawRangeRing(c,value.range,reach>=value.range-RANGE_EDGE_MARGIN-1,now);
+  else if(warning||hover||value.maxRing){c.strokeStyle=warning?'#ff0000':'#02f0ff';c.lineWidth=2;c.beginPath();c.arc(0,0,value.range,0,Math.PI*2);c.stroke();}
   // Same cyan as the line (select_arrow/select_rect) and cone previews, so
   // every skill area reads alike. Red stays reserved for the out-of-range ring.
   if(shape?.kind==='circle')drawSkillCircle(c,shape.x||0,shape.y||0,shape.radius,now);
