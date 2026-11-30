@@ -11,23 +11,31 @@ BangBang is the classic Vietnamese tank brawler, rebuilt to run in a browser. Th
 - **Host it:** see [Self-hosting](#self-hosting).
 - **Rust engine:** see [Rust battle engine](#rust-battle-engine-coming-next).
 
-All media below were recorded in a real local match. The test machine has no GPU, so the frame rate in the GIFs is lower than in a normal browser.
+All clips below were recorded in a real local match on the practice map. The test machine has no GPU, so the game runs at a lower frame rate than in a normal browser. Each preview loops; click it to open the full MP4.
 
 ## Battle animations and effects
 
 | Thạch Sanh R: jump roll | Naruto R: Rasengan and knockback |
 |---|---|
-| ![Thạch Sanh rolls forward. The slow badge goes away and "Vô địch" shows during the roll.](.github/media/thachsanh_jump.gif) | ![Naruto dashes in, the Rasengan explodes, the enemy is rooted and Naruto is pushed back.](.github/media/naruto_r_knockback.gif) |
-| The tank jumps 264 px toward the cursor. The roll removes stun, slow and root, and makes the tank invincible ("Vô địch") for the jump. | Naruto dashes 480 px. The blast pulls nearby enemies in and roots them ("Trói chân"). Then Naruto is pushed back 240 px. |
+| <a href=".github/media/thachsanh_jump.mp4"><img src=".github/media/thachsanh_jump.webp" alt="Thạch Sanh shows the E cone preview, fires an arrow volley, then rolls forward and back with R."></a> | <a href=".github/media/naruto_r_knockback.mp4"><img src=".github/media/naruto_r_knockback.webp" alt="Naruto dashes in, the Rasengan explodes, the dummy is rooted and Naruto is pushed back."></a> |
+| R rolls the tank 264 px toward the cursor. The roll removes stun, slow and root, and makes the tank invincible ("Vô địch") during the jump. | Naruto dashes 480 px. The blast pulls nearby enemies in and roots them ("Trói chân"). Then Naruto is pushed back 240 px. |
 
-| Knock-up and status badges | Every status is easy to read |
-|---|---|
-| ![A tank is knocked up, then gets slow and armor-break badges.](.github/media/status_badges.gif) | ![Stun badge with spinning stars, and the F3 performance overlay.](.github/media/perf_overlay.jpg) |
-| A knocked-up tank flies in an arc and lands when the server effect ends. It has a ground shadow and landing dust. Knock-back and throws make a short hop. | Stun, slow, root, silence, charm, poison, burn, stone and 13 more statuses get a tint, a ground ring, a marker and a Vietnamese label with the game's own icon. A ring around each icon empties as the effect runs out. Top left: the F3 performance overlay. |
+### Naruto: every status he puts on an enemy
+
+<a href=".github/media/naruto_status.mp4"><img src=".github/media/naruto_status.webp" width="100%" alt="Naruto's E shots stack Chậm 25%, 50% and 75% on a dummy, the fourth shot knocks it up (Hất tung), then Space silences it (Câm lặng) and R roots it (Trói chân)."></a>
+
+| Skill | Status on the enemy | What you see |
+|---|---|---|
+| E, shots 1–3 | **Chậm** 25% → 50% → 75% | Blue tint, frost ring on the ground, and the percent in the badge |
+| E, 4th shot | **Hất tung** (knock-up) | The tank flies up in an arc, its shadow stays on the ground, and it lands with dust when the effect ends |
+| Space | **Câm lặng** (silence), then **Chậm 50%** | "✕" marker and a badge with the game's own buff icon |
+| R | **Trói chân** (root) | Chain ring around the tank |
+
+Every badge has a ring that empties over the server duration. The same system covers 21 statuses, also stun, charm, poison, burn, stone and freeze ([`a169774`](https://github.com/betty2310/bangbang/commit/a1697743)). It changes only the drawing: position, hitbox and gameplay stay the same.
 
 | Change | What players see | Commit |
 |---|---|---|
-| Crowd-control animation | Knock-up arc, knock-back hop, 21 status badges with countdown rings. Gameplay and hitboxes do not change. | [`a169774`](https://github.com/betty2310/bangbang/commit/a1697743) |
+| Crowd-control animation | Knock-up arc, knock-back hop, 21 status badges with countdown rings. | [`a169774`](https://github.com/betty2310/bangbang/commit/a1697743) |
 | End-of-range mark | A bullet that flies its full range and misses leaves a white ring and small sparks, so you can see the miss. | [`222fc5e`](https://github.com/betty2310/bangbang/commit/222fc5e7) |
 | Smooth enemy tanks | Remote tanks play each step for the measured packet gap. Steps that arrived after the tank stopped: 72% → 14%. | [`6a5715a`](https://github.com/betty2310/bangbang/commit/6a5715a7) |
 | Transformer E | The shot now flies to the aimed point and bursts there. Before, it always flew 720 px and did nothing on a miss. | [`8a297fb`](https://github.com/betty2310/bangbang/commit/8a297fb8) |
@@ -35,16 +43,17 @@ All media below were recorded in a real local match. The test machine has no GPU
 
 ## Aiming and controls
 
-| Circle skill preview | Line skill preview |
+| Circle stops at max range | Setting: walk into range, then cast |
 |---|---|
-| ![Cyan circle at the aim point, with a dashed range ring around the tank.](.github/media/aim_circle.jpg) | ![Transformer R laser preview drawn at its real 720 px length.](.github/media/aim_line.jpg) |
+| <a href=".github/media/aim_max_range.mp4"><img src=".github/media/aim_max_range.webp" alt="Ngộ Không aims Space past its range. The cyan circle stops on the dashed range ring and slides along it, then the staff lands at max range."></a> | <a href=".github/media/aim_walk_to_cast.mp4"><img src=".github/media/aim_walk_to_cast.webp" alt="In Settings the out-of-range choice changes to Tự đi tới rồi dùng. Ngộ Không aims past its range, walks into range and the staff lands on the far dummy."></a> |
+| The dashed ring is the real cast range that the server checks. Aim past it and the area circle stops on the ring. With **"Dùng ở tầm xa nhất"** (default) the skill lands at max range in the aimed direction. | With **"Tự đi tới rồi dùng"** in Settings → Chiến đấu, the tank walks toward the point and casts as soon as it is in range. Any move key cancels the walk. |
 
 | Change | What players see | Commit |
 |---|---|---|
-| Circle preview | Cyan area with a glowing edge, a turning dashed ring and a center mark. A dashed ring shows the cast range. Red only when out of range. | [`4ba453b`](https://github.com/betty2310/bangbang/commit/4ba453b7), [`4713b21`](https://github.com/betty2310/bangbang/commit/4713b212) |
+| Circle preview and range ring | Cyan area with a glowing edge, a turning dashed ring and a center mark. A dashed ring at the skill's range shows how far you can cast. Red only when out of range. | [`4ba453b`](https://github.com/betty2310/bangbang/commit/4ba453b7), [`4713b21`](https://github.com/betty2310/bangbang/commit/4713b212) |
+| Out-of-range setting | Cast at max range in the aimed direction, or walk into range and then cast. Works in quick cast and normal cast, and the browser keeps the choice. | [`f9198b3`](https://github.com/betty2310/bangbang/commit/f9198b3d) |
 | Line previews match the server | An audit of 92 line skills fixed more than 40 previews whose length or width did not match the real hit area (Transformer R, Gundam R, Thor Space, Naruto Space, and more). | [`f3a261b`](https://github.com/betty2310/bangbang/commit/f3a261b0) |
 | Area and target previews | 17 point skills that drew nothing now show their area. Target skills show the pick circle and a lock ring on the tank you would hit. | [`d576c67`](https://github.com/betty2310/bangbang/commit/d576c675) |
-| Out-of-range setting | Cast at max range in the aimed direction, or walk into range and then cast. | [`f9198b3`](https://github.com/betty2310/bangbang/commit/f9198b3d) |
 | Rebindable guild skill key | The guild skill is no longer locked to Q. | [`54f0bad`](https://github.com/betty2310/bangbang/commit/54f0badb) |
 | Scoreboard on G | Hold G to see kills, deaths and assists of both teams. | [`32cbbca`](https://github.com/betty2310/bangbang/commit/32cbbcad) |
 | Full screen everywhere | Full screen stays on across the lobby, battles and results. | [`f36e967`](https://github.com/betty2310/bangbang/commit/f36e9678) |
@@ -54,40 +63,6 @@ All media below were recorded in a real local match. The test machine has no GPU
   <img src=".github/media/settings.jpg" width="49%" alt="Battle settings: quick cast, key binds and the out-of-range setting">
   <img src=".github/media/scoreboard.jpg" width="49%" alt="Scoreboard while G is held">
 </p>
-
-## Matches and bots
-
-| Change | What players see | Commit |
-|---|---|---|
-| Bot difficulty | Each team picks **Thường**, **Khó** or **Ác mộng**. Harder bots aim better, decide faster, dodge wider and get +30% / +60% HP. In tests, Khó and Ác mộng bots won 16 of 16 matches against Thường bots. | [`6fd1ae7`](https://github.com/betty2310/bangbang/commit/6fd1ae70) |
-| Enemy tanks block movement | You cannot drive through a living enemy tank. Allies do not block. | [`9b71496`](https://github.com/betty2310/bangbang/commit/9b714965) |
-| Wait for everyone to load | The match waits while any player still makes progress, up to 120 s. | [`5e820b9`](https://github.com/betty2310/bangbang/commit/5e820b93) |
-| Live loading panel | Each player card shows real load progress. A panel shows the percent, the step and who is still loading. | [`a17fe2c`](https://github.com/betty2310/bangbang/commit/a17fe2c2), [`3c4dd2f`](https://github.com/betty2310/bangbang/commit/3c4dd2f3) |
-| Bomb escort | Deliver four carts to win. Each cart takes 25% off the enemy tower. | [`93204a5`](https://github.com/betty2310/bangbang/commit/93204a50) |
-| Map 12 | Lava and rock are back. Spawns are no longer inside rock. | [`ee6ab11`](https://github.com/betty2310/bangbang/commit/ee6ab116) |
-| Leave button | "Rời trận" shows in every room type. | [`7aba39c`](https://github.com/betty2310/bangbang/commit/7aba39ce) |
-| Battle level badge | Phá trụ maps show each tank's battle level beside its life bar. | [`b9161b8`](https://github.com/betty2310/bangbang/commit/b9161b88) |
-| 12 bug fixes | No more kicks after 5 minutes or 1 hour, no forfeit after a reconnect, no endless Sinh Tử draws, no frozen bots, no stuck mail or empty bag slots, no disconnect on a UI error. | [`c43dbef`](https://github.com/betty2310/bangbang/commit/c43dbef7), [`d09fe93`](https://github.com/betty2310/bangbang/commit/d09fe93b) |
-
-<p align="center">
-  <img src=".github/media/bot_difficulty.jpg" width="32%" alt="Create room form with bot difficulty for each team">
-  <img src=".github/media/loading.jpg" width="66%" alt="Battle loading screen with the load panel">
-</p>
-
-## Lobby, account and shop
-
-| Change | What players see | Commit |
-|---|---|---|
-| Mascot login and loading screens | Cat-in-tank mascot, show-password button, Caps Lock warning, connection steps, favicon and app icons. | [`59f76c6`](https://github.com/betty2310/bangbang/commit/59f76c64), [`2afcca7`](https://github.com/betty2310/bangbang/commit/2afcca77) |
-| Chat | Tổng, Room, Team, Guild and private chat all work, in the lobby and in battle. | [`46a6bd6`](https://github.com/betty2310/bangbang/commit/46a6bd6e) |
-| Sessions | Stay signed in for 7 days. A second tab offers to take over the account. Sign-up is closed; the admin creates accounts. | [`8b66391`](https://github.com/betty2310/bangbang/commit/8b663911) |
-| Reconnects | The lobby stays during a reconnect. The "waiting for server" banner no longer flashes. | [`3d98a37`](https://github.com/betty2310/bangbang/commit/3d98a370), [`09a5be1`](https://github.com/betty2310/bangbang/commit/09a5be15) |
-| Tank search | Search by tank or skin name, without accents, in any word order. | [`f2f4b17`](https://github.com/betty2310/bangbang/commit/f2f4b172) |
-| Open all boxes | One click opens a box. "Mở tất cả" opens a whole stack; 96 boxes take 0.38 s instead of 1.8 s. | [`dfe4101`](https://github.com/betty2310/bangbang/commit/dfe41014) |
-| Shop in a waiting room | Buy and open items while you wait for a match. | [`4625254`](https://github.com/betty2310/bangbang/commit/46252541) |
-| Guild skills | All guild skills and research are open at max level. | [`2445648`](https://github.com/betty2310/bangbang/commit/24456487) |
-
-<p align="center"><img src=".github/media/tank_search.jpg" width="70%" alt="Tank search: 'thach' finds Thạch Sanh and the skins Thạch Hầu and Thạch Thần"></p>
 
 ## Speed
 
@@ -110,6 +85,8 @@ Numbers come from the work threads: scripted 5v5 bot battles in Chrome, and prob
 | Server disk writes | 17.6 MB/s | 0.43 MB/s | [`e183d8b`](https://github.com/betty2310/bangbang/commit/e183d8be) |
 
 New settings: an FPS limit (free, 60, 120, 144) and an **F3** overlay with FPS, frame times, stalls, renderer, texture memory and ping.
+
+<p align="center"><img src=".github/media/perf_overlay.jpg" width="70%" alt="F3 performance overlay in a battle"></p>
 
 ## Rust battle engine (coming next)
 
