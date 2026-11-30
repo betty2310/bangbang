@@ -11,25 +11,27 @@ BangBang is the classic Vietnamese tank brawler, rebuilt to run in a browser. Th
 - **Host it:** see [Self-hosting](#self-hosting).
 - **Rust engine:** see [Rust battle engine](#rust-battle-engine-coming-next).
 
-All clips below were recorded in a real local match on the practice map. The test machine has no GPU, so the game runs at a lower frame rate than in a normal browser. Each preview loops; click it to open the full MP4.
+All clips below were recorded in a real local match on the practice map. The test machine has no GPU, so the game runs at a lower frame rate than in a normal browser. Click a ▶ link to watch the MP4.
 
 ## Battle animations and effects
 
 | Thạch Sanh R: jump roll | Naruto R: Rasengan and knockback |
 |---|---|
-| <a href=".github/media/thachsanh_jump.mp4"><img src=".github/media/thachsanh_jump.webp" alt="Thạch Sanh shows the E cone preview, fires an arrow volley, then rolls forward and back with R."></a> | <a href=".github/media/naruto_r_knockback.mp4"><img src=".github/media/naruto_r_knockback.webp" alt="Naruto dashes in, the Rasengan explodes, the dummy is rooted and Naruto is pushed back."></a> |
+| ▶ [Watch: Thạch Sanh R jump roll](.github/media/thachsanh_jump.mp4) | ▶ [Watch: Naruto R Rasengan and knockback](.github/media/naruto_r_knockback.mp4) |
 | R rolls the tank 264 px toward the cursor. The roll removes stun, slow and root, and makes the tank invincible ("Vô địch") during the jump. | Naruto dashes 480 px. The blast pulls nearby enemies in and roots them ("Trói chân"). Then Naruto is pushed back 240 px. |
 
-### Naruto: every status he puts on an enemy
+### Status effects in battle
 
-<a href=".github/media/naruto_status.mp4"><img src=".github/media/naruto_status.webp" width="100%" alt="Naruto's E shots stack Chậm 25%, 50% and 75% on a dummy, the fourth shot knocks it up (Hất tung), then Space silences it (Câm lặng) and R roots it (Trói chân)."></a>
+Every crowd-control status now has its own animation on the tank. The preview uses Naruto, because his skills put many different statuses on one enemy.
 
-| Skill | Status on the enemy | What you see |
+▶ [Watch: Slow, Knock-up, Silence and Root on one enemy tank](.github/media/naruto_status.mp4)
+
+| Status | What you see on the enemy tank | In the preview |
 |---|---|---|
-| E, shots 1–3 | **Chậm** 25% → 50% → 75% | Blue tint, frost ring on the ground, and the percent in the badge |
-| E, 4th shot | **Hất tung** (knock-up) | The tank flies up in an arc, its shadow stays on the ground, and it lands with dust when the effect ends |
-| Space | **Câm lặng** (silence), then **Chậm 50%** | "✕" marker and a badge with the game's own buff icon |
-| R | **Trói chân** (root) | Chain ring around the tank |
+| **Chậm** (slow) | Blue tint, frost ring on the ground, and the percent in the badge | Naruto E, shots 1–3: 25% → 50% → 75% |
+| **Hất tung** (knock-up) | The tank flies up in an arc, its shadow stays on the ground, and it lands with dust when the effect ends | Naruto E, 4th shot |
+| **Câm lặng** (silence) | "✕" marker and a badge with the game's own buff icon | Naruto Space (then Chậm 50%) |
+| **Trói chân** (root) | Chain ring around the tank | Naruto R |
 
 Every badge has a ring that empties over the server duration. The same system covers 21 statuses, also stun, charm, poison, burn, stone and freeze ([`a169774`](https://github.com/betty2310/bangbang/commit/a1697743)). It changes only the drawing: position, hitbox and gameplay stay the same.
 
@@ -45,7 +47,7 @@ Every badge has a ring that empties over the server duration. The same system co
 
 | Circle stops at max range | Setting: walk into range, then cast |
 |---|---|
-| <a href=".github/media/aim_max_range.mp4"><img src=".github/media/aim_max_range.webp" alt="Ngộ Không aims Space past its range. The cyan circle stops on the dashed range ring and slides along it, then the staff lands at max range."></a> | <a href=".github/media/aim_walk_to_cast.mp4"><img src=".github/media/aim_walk_to_cast.webp" alt="In Settings the out-of-range choice changes to Tự đi tới rồi dùng. Ngộ Không aims past its range, walks into range and the staff lands on the far dummy."></a> |
+| ▶ [Watch: circle stops at max range](.github/media/aim_max_range.mp4) | ▶ [Watch: walk into range, then cast](.github/media/aim_walk_to_cast.mp4) |
 | The dashed ring is the real cast range that the server checks. Aim past it and the area circle stops on the ring. With **"Dùng ở tầm xa nhất"** (default) the skill lands at max range in the aimed direction. | With **"Tự đi tới rồi dùng"** in Settings → Chiến đấu, the tank walks toward the point and casts as soon as it is in range. Any move key cancels the walk. |
 
 | Change | What players see | Commit |
