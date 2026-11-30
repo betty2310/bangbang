@@ -11,20 +11,27 @@ BangBang is the classic Vietnamese tank brawler, rebuilt to run in a browser. Th
 - **Host it:** see [Self-hosting](#self-hosting).
 - **Rust engine:** see [Rust battle engine](#rust-battle-engine-coming-next).
 
-All clips below were recorded in a real local match on the practice map. The test machine has no GPU, so the game runs at a lower frame rate than in a normal browser. Click a ▶ link to watch the MP4.
+All clips below were recorded in a real local match on the practice map. The test machine has no GPU, so the game runs at a lower frame rate than in a normal browser.
 
 ## Battle animations and effects
 
-| Thạch Sanh R: jump roll | Naruto R: Rasengan and knockback |
-|---|---|
-| ▶ [Watch: Thạch Sanh R jump roll](.github/media/thachsanh_jump.mp4) | ▶ [Watch: Naruto R Rasengan and knockback](.github/media/naruto_r_knockback.mp4) |
-| R rolls the tank 264 px toward the cursor. The roll removes stun, slow and root, and makes the tank invincible ("Vô địch") during the jump. | Naruto dashes 480 px. The blast pulls nearby enemies in and roots them ("Trói chân"). Then Naruto is pushed back 240 px. |
+### Thạch Sanh R: jump roll
+
+R rolls the tank 264 px toward the cursor. The roll removes stun, slow and root, and makes the tank invincible ("Vô địch") during the jump.
+
+https://github.com/user-attachments/assets/09c6064e-10a5-4372-8bcf-5ae2330fc75f
+
+### Naruto R: Rasengan and knockback
+
+Naruto dashes 480 px. The blast pulls nearby enemies in and roots them ("Trói chân"). Then Naruto is pushed back 240 px.
+
+https://github.com/user-attachments/assets/10746ba3-012d-4bf8-bd5a-26a0bb2ed11c
 
 ### Status effects in battle
 
 Every crowd-control status now has its own animation on the tank. The preview uses Naruto, because his skills put many different statuses on one enemy.
 
-▶ [Watch: Slow, Knock-up, Silence and Root on one enemy tank](.github/media/naruto_status.mp4)
+https://github.com/user-attachments/assets/cfd93c98-91c0-42ad-9a29-17eccc5a141f
 
 | Status | What you see on the enemy tank | In the preview |
 |---|---|---|
@@ -45,10 +52,17 @@ Every badge has a ring that empties over the server duration. The same system co
 
 ## Aiming and controls
 
-| Circle stops at max range | Setting: walk into range, then cast |
-|---|---|
-| ▶ [Watch: circle stops at max range](.github/media/aim_max_range.mp4) | ▶ [Watch: walk into range, then cast](.github/media/aim_walk_to_cast.mp4) |
-| The dashed ring is the real cast range that the server checks. Aim past it and the area circle stops on the ring. With **"Dùng ở tầm xa nhất"** (default) the skill lands at max range in the aimed direction. | With **"Tự đi tới rồi dùng"** in Settings → Chiến đấu, the tank walks toward the point and casts as soon as it is in range. Any move key cancels the walk. |
+### Circle stops at max range
+
+The dashed ring is the real cast range that the server checks. Aim past it and the area circle stops on the ring. With **"Dùng ở tầm xa nhất"** (default) the skill lands at max range in the aimed direction.
+
+https://github.com/user-attachments/assets/a96cf2e4-711b-42f0-bdfd-b6c2b95c4863
+
+### Setting: walk into range, then cast
+
+With **"Tự đi tới rồi dùng"** in Settings → Chiến đấu, the tank walks toward the point and casts as soon as it is in range. Any move key cancels the walk.
+
+https://github.com/user-attachments/assets/d7a07e49-41fb-4ea1-b611-167822d7ea4f
 
 | Change | What players see | Commit |
 |---|---|---|
