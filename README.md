@@ -15,13 +15,13 @@ All clips below were recorded in a real local match on the practice map. The tes
 
 ## Battle animations and effects
 
-### Thạch Sanh R: jump roll
+Example Thạch Sanh, improve R
 
-R rolls the tank 264 px toward the cursor. The roll removes stun, slow and root, and makes the tank invincible ("Vô địch") during the jump.
 
-https://github.com/user-attachments/assets/09c6064e-10a5-4372-8bcf-5ae2330fc75f
+https://github.com/user-attachments/assets/cfd93c98-91c0-42ad-9a29-17eccc5a141f
 
-### Naruto R: Rasengan and knockback
+
+Naruto R knockback
 
 Naruto dashes 480 px. The blast pulls nearby enemies in and roots them ("Trói chân"). Then Naruto is pushed back 240 px.
 
@@ -31,7 +31,8 @@ https://github.com/user-attachments/assets/10746ba3-012d-4bf8-bd5a-26a0bb2ed11c
 
 Every crowd-control status now has its own animation on the tank. The preview uses Naruto, because his skills put many different statuses on one enemy.
 
-https://github.com/user-attachments/assets/cfd93c98-91c0-42ad-9a29-17eccc5a141f
+https://github.com/user-attachments/assets/09c6064e-10a5-4372-8bcf-5ae2330fc75f
+
 
 | Status | What you see on the enemy tank | In the preview |
 |---|---|---|
